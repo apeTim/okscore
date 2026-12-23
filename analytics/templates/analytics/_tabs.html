@@ -1,0 +1,6 @@
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {% if active == 'report' %}active{% endif %}" href="{% url 'analysis_detail' analysis.pk %}"><i class="ti ti-report-analytics me-2"></i>Отчёт</a></li>
+  {% if analysis.status == "done" %}
+  <li class="nav-item"><a class="nav-link {% if active == 'model' %}active{% endif %}" href="{% url 'analysis_model' analysis.pk %}"><i class="ti ti-adjustments-dollar me-2"></i>Инвестиционная модель</a></li>
+  {% endif %}
+</ul>

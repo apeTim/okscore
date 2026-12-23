@@ -2,10 +2,12 @@
 
 from datetime import date
 from decimal import Decimal
+from dataclasses import replace
+from types import SimpleNamespace
 
 from django.test import SimpleTestCase, override_settings
 
-from . import metrics, source
+from . import metrics, model, source
 from .agent import Filter, Mapping, Period
 
 M = 30  # месячный тариф
@@ -83,6 +85,39 @@ class MetricsTests(SimpleTestCase):
     def test_empty_period(self):
         with self.assertRaises(metrics.MetricsError):
             metrics.compute(PAYMENTS, date(2024, 1, 1), date(2024, 6, 1), date(2024, 6, 30), 0, 50, 0)
+
+
+class ModelTests(SimpleTestCase):
+    S = model.Scenario(churn=0.0, arpu=100, cac=0, new_per_month=0, margin=0.5, annual_rate=0, horizon=2)
+
+    def test_irr_matches_hand_calculation(self):
+        # −100 + 60·y + 60·y² = 0, y = 1/(1+x)  →  y = (−60 + √27600) / 120  →  x ≈ 13.07% в месяц
+        self.assertAlmostEqual(model.irr([-100, 60, 60]), 0.130662, places=5)
+        self.assertIsNone(model.irr([100, 60]))
+
+    def test_forecast_without_churn_and_growth(self):
+        plan = model.forecast(replace(self.S, investment=60), active_start=2, month_to=date(2025, 3, 1))
+        self.assertEqual([r["month"] for r in plan["rows"]], ["2025-04", "2025-05"])
+        self.assertEqual([r["cash_flow"] for r in plan["rows"]], [100, 100])  # 2 клиента × 100 ₽ × 50%
+        self.assertAlmostEqual(plan["npv"], 140)
+        self.assertEqual((plan["payback_months"], plan["pi"]), (1, 140 / 60 + 1))
+
+    def test_customers_converge_to_new_over_churn(self):
+        s = replace(self.S, churn=0.1, new_per_month=50, horizon=36)
+        rows = model.forecast(s, active_start=0, month_to=date(2025, 3, 1))["rows"]
+        self.assertAlmostEqual(rows[-1]["active"], 500 * (1 - 0.9 ** 36))
+
+    def test_base_unit_economics_match_report(self):
+        analysis = SimpleNamespace(metrics=run(discount_rate=25), gross_margin=Decimal(50), discount_rate=Decimal(25))
+        u, s = model.unit(model.base_scenario(analysis)), analysis.metrics["summary"]
+        self.assertEqual((u["ltv"], u["dltv"], u["npv"]), (s["ltv"], s["dltv"], s["npv"]))
+        self.assertEqual(u["verdict"], analysis.metrics["verdict"])
+
+    def test_tornado_directions(self):
+        s = replace(self.S, churn=0.05, new_per_month=10, cac=50, annual_rate=0.25, horizon=24)
+        items = {i["label"]: i for i in model.tornado(s, active_start=100, month_to=date(2025, 3, 1))}
+        self.assertGreater(items["Отток"]["low"], items["Отток"]["high"])  # меньше отток — выше NPV
+        self.assertLess(items["ARPU"]["low"], items["ARPU"]["high"])
 
 
 class PeriodTests(SimpleTestCase):

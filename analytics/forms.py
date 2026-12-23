@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from django import forms
 
 from .models import Analysis
@@ -41,3 +43,49 @@ class AnalysisForm(forms.ModelForm):
                 self.add_error("month_to", f"Период не длиннее {MAX_MONTHS} месяцев")
         return data
 
+
+
+class ScenarioForm(forms.Form):
+    """Сценарий «что если»: изменения к фактическим параметрам анализа и параметры прогноза проекта."""
+
+    SLIDER = {"type": "range", "min": -50, "max": 50, "step": 5, "class": "form-range"}
+
+    churn_change = forms.IntegerField(label="Отток", min_value=-50, max_value=50, widget=forms.NumberInput(SLIDER))
+    arpu_change = forms.IntegerField(label="ARPU", min_value=-50, max_value=50, widget=forms.NumberInput(SLIDER))
+    cac_change = forms.IntegerField(label="CAC", min_value=-50, max_value=50, widget=forms.NumberInput(SLIDER))
+    new_change = forms.IntegerField(label="Новые клиенты в месяц", min_value=-50, max_value=50,
+                                    widget=forms.NumberInput(SLIDER))
+    margin = forms.DecimalField(label="Валовая маржа, %", min_value=0, max_value=100, decimal_places=2)
+    rate = forms.DecimalField(label="Ставка, % годовых", min_value=0, max_value=100, decimal_places=2)
+    investment = forms.DecimalField(label="Инвестиции сейчас, ₽", min_value=0, decimal_places=2,
+                                    help_text="Вложение инвестора в момент 0 — для IRR и срока окупаемости.")
+    fixed_costs = forms.DecimalField(label="Постоянные расходы, ₽/мес", min_value=0, decimal_places=2,
+                                     help_text="Зарплаты, офис, серверы — то, что не зависит от числа клиентов.")
+    horizon = forms.TypedChoiceField(label="Горизонт прогноза", coerce=int,
+                                     choices=[(h, f"{h} мес.") for h in (12, 24, 36)])
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, field in self.fields.items():
+            field.widget.attrs.setdefault("class", "form-select" if name == "horizon" else "form-control")
+
+    @staticmethod
+    def defaults(analysis):
+        return {"churn_change": 0, "arpu_change": 0, "cac_change": 0, "new_change": 0,
+                "margin": analysis.gross_margin.normalize(), "rate": analysis.discount_rate.normalize(),
+                "investment": 0, "fixed_costs": 0, "horizon": 24}
+
+    def scenario(self, base):
+        d = self.cleaned_data
+        return replace(
+            base,
+            churn=base.churn * (1 + d["churn_change"] / 100),
+            arpu=base.arpu * (1 + d["arpu_change"] / 100),
+            cac=base.cac * (1 + d["cac_change"] / 100),
+            new_per_month=base.new_per_month * (1 + d["new_change"] / 100),
+            margin=float(d["margin"]) / 100,
+            annual_rate=float(d["rate"]) / 100,
+            investment=float(d["investment"]),
+            fixed_costs=float(d["fixed_costs"]),
+            horizon=d["horizon"],
+        )

@@ -1,19 +1,20 @@
 from collections import Counter
+from dataclasses import asdict
 
 from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from workspaces.models import Membership, current_membership, personal_membership, switch_workspace
 
-from . import report
-from .forms import AnalysisForm
+from . import model, report
+from .forms import AnalysisForm, ScenarioForm
 from .models import Analysis
 from .pipeline import run_analysis
 
@@ -82,7 +83,7 @@ def analysis_detail(request, pk):
         "payments_sample": analysis.payments.all()[:10],
     }
     if analysis.metrics:
-        context["chart"] = report.chart_data(analysis.metrics["monthly"])
+        context.update(report.charts(analysis))
         context["kpis"] = report.kpis(analysis.metrics["summary"])
     return render(request, "analytics/detail.html", context)
 
@@ -95,6 +96,49 @@ def analysis_pdf(request, pk):
     response = HttpResponse(report.render_pdf(analysis), content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="okscore-{analysis.pk}.pdf"'
     return response
+
+
+# Строки сравнения «база → сценарий»: (ключ, название, формат, чем больше — тем лучше)
+COMPARE = [
+    ("arpu", "ARPU", "money", True), ("churn", "Отток в месяц", "pct", False), ("cac", "CAC", "money", False),
+    ("new_per_month", "Новых клиентов в месяц", "count", True), ("ltv", "LTV", "money", True),
+    ("dltv", "Дисконтированный LTV", "money", True), ("npv", "NPV клиента", "money", True),
+    ("ltv_cac", "LTV / CAC", "ratio", True), ("payback_months", "Окупаемость CAC, мес.", "months", False),
+]
+
+
+@login_required
+def analysis_model(request, pk):
+    """Инвестиционная модель: сценарий «что если», прогноз денежных потоков, NPV/IRR проекта, торнадо."""
+    analysis, _ = get_analysis(request, pk)
+    if analysis.status != Analysis.Status.DONE:
+        raise Http404
+    base = model.base_scenario(analysis)
+    form = ScenarioForm(request.GET or ScenarioForm.defaults(analysis))
+    context = {"analysis": analysis, "form": form, "base": base}
+    if base is not None:
+        context["sliders"] = [(form["churn_change"], base.churn, "pct"), (form["arpu_change"], base.arpu, "money"),
+                              (form["cac_change"], base.cac, "money"), (form["new_change"], base.new_per_month, "count")]
+    if base is None or not form.is_valid():
+        return render(request, "analytics/model.html", context)
+
+    scenario = form.scenario(base)
+    active, month_to = analysis.metrics["summary"]["active_last"], analysis.month_to
+    plan = model.forecast(scenario, active, month_to)
+    items = model.tornado(scenario, active, month_to)
+    base_unit, scenario_unit = model.unit(base), model.unit(scenario)
+    before_all, after_all = {**asdict(base), **base_unit}, {**asdict(scenario), **scenario_unit}
+    rows = []
+    for key, label, fmt, higher_better in COMPARE:
+        before, after = before_all[key], after_all[key]
+        better = None if before is None or after is None or abs(after - before) < 1e-9 else (after > before) == higher_better
+        rows.append({"label": label, "fmt": fmt, "before": before, "after": after, "better": better})
+    context.update({
+        "scenario": scenario, "plan": plan, "compare": rows,
+        "base_verdict": base_unit["verdict"], "scenario_verdict": scenario_unit["verdict"],
+        **report.model_charts(analysis.metrics["monthly"], plan, items, scenario),
+    })
+    return render(request, "analytics/model.html", context)
 
 
 @login_required

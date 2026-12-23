@@ -83,13 +83,88 @@ def churn_chart(d):
     return svg(fig)
 
 
-def render_pdf(analysis):
+def charts(analysis):
+    """Графики matplotlib (SVG data URI) — одни и те же на странице отчёта и в PDF."""
     d = chart_data(analysis.metrics["monthly"])
+    return {"revenue_chart": revenue_chart(d), "churn_chart": churn_chart(d)}
+
+
+def forecast_chart(history, plan):
+    """Факт и прогноз MRR (столбцы) и платящих клиентов (линия)."""
+    months = [r["month"] for r in history] + [r["month"] for r in plan["rows"]]
+    mrr = [r["mrr"] for r in history] + [r["mrr"] for r in plan["rows"]]
+    active = [r["active"] for r in history] + [r["active"] for r in plan["rows"]]
+    x = range(len(months))
+    fig, ax = plt.subplots(figsize=(10, 3.2))
+    colors = [BLUE] * len(history) + ["#9ec5f0"] * len(plan["rows"])
+    ax.bar(x, mrr, color=colors, width=0.7)
+    ax.axvline(len(history) - 0.5, color=TEXT, linestyle="--", linewidth=1)
+    ax.text(len(history) - 0.3, 0.98, "прогноз →", color=TEXT, fontsize=8, va="top", transform=ax.get_xaxis_transform())
+    ax.yaxis.set_major_formatter(thousands)
+    ax.set_xticks(list(x)[::3], months[::3])
+    style(ax)
+    ax2 = ax.twinx()
+    ax2.plot(x, active, color=GREEN, linewidth=2)
+    ax2.set_ylim(bottom=0)
+    style(ax2)
+    ax2.grid(False)
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color="#9ec5f0"),
+                       plt.Line2D([], [], color=GREEN, linewidth=2)],
+              labels=["MRR факт, ₽", "MRR прогноз, ₽", "Платящих клиентов"],
+              loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, fontsize=8, labelcolor=TEXT)
+    return svg(fig)
+
+
+def cash_chart(plan, investment):
+    """Денежный поток по месяцам (столбцы) и накопленный дисконтированный поток (линия) — видно окупаемость."""
+    rows = plan["rows"]
+    x = range(len(rows) + 1)
+    flows = [-investment] + [r["cash_flow"] for r in rows]
+    cumulative = [-investment] + [r["cumulative"] for r in rows]
+    fig, ax = plt.subplots(figsize=(10, 3.2))
+    ax.bar(x, flows, color=[GREEN if f >= 0 else RED for f in flows], alpha=0.75, width=0.7, label="Поток месяца, ₽")
+    ax.plot(x, cumulative, color="#4263eb", linewidth=2.2, label="Накопленный дисконтированный, ₽")
+    ax.axhline(0, color=TEXT, linewidth=0.8)
+    ax.yaxis.set_major_formatter(thousands)
+    labels = ["0"] + [r["month"] for r in rows]
+    ax.set_xticks(list(x)[::3], labels[::3])
+    style(ax)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, fontsize=8, labelcolor=TEXT)
+    return svg(fig)
+
+
+def tornado_chart(items, base_npv):
+    """Торнадо: насколько меняется NPV проекта при ±20% к каждому параметру."""
+    fig, ax = plt.subplots(figsize=(6.4, 0.5 * len(items) + 0.6))
+    for i, item in enumerate(reversed(items)):
+        for value, sign in ((item["low"], "−20%"), (item["high"], "+20%")):
+            ax.barh(i, value - base_npv, left=base_npv, color=GREEN if value >= base_npv else RED, alpha=0.8, height=0.6)
+            ax.text(value, i, f" {sign} ", va="center", fontsize=8, color=TEXT,
+                    ha="left" if value >= base_npv else "right")
+    ax.axvline(base_npv, color=TEXT, linewidth=1)
+    ax.set_yticks(range(len(items)), [item["label"] for item in reversed(items)])
+    ax.xaxis.set_major_formatter(thousands)
+    style(ax)
+    ax.grid(axis="x", color=GRID, linewidth=0.8)
+    ax.grid(axis="y", visible=False)
+    ax.margins(x=0.12)
+    ax.tick_params(axis="y", labelsize=9)
+    return svg(fig)
+
+
+def model_charts(history, plan, items, scenario):
+    return {
+        "forecast_chart": forecast_chart(history, plan),
+        "cash_chart": cash_chart(plan, scenario.investment),
+        "tornado_chart": tornado_chart(items, plan["npv"]),
+    }
+
+
+def render_pdf(analysis):
     html = render_to_string("analytics/report_pdf.html", {
         "analysis": analysis,
         "kpis": kpis(analysis.metrics["summary"]),
-        "revenue_chart": revenue_chart(d),
-        "churn_chart": churn_chart(d),
+        **charts(analysis),
         "generated_at": timezone.localtime(),
     })
     return HTML(string=html).write_pdf()

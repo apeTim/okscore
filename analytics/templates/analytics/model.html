@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load fmt %}
+{% block title %}Модель · {{ analysis.name }}{% endblock %}
+{% block pretitle %}<a href="{% url 'analysis_list' %}" class="text-reset">{{ analysis.workspace.name }}</a> · анализ №{{ analysis.pk }}{% endblock %}
+{% block page_title %}<span class="me-2">{{ analysis.name }}</span>{% if scenario %}{% include "analytics/_verdict.html" with verdict=scenario_verdict %}{% endif %}{% endblock %}
+{% block subtitle %}<div class="meta-chips"><span><i class="ti ti-info-circle"></i>Сценарий «что если» и прогноз денежных потоков всего сервиса. База — фактические данные анализа.</span></div>{% endblock %}
+{% block actions %}<a href="{% url 'analysis_model' analysis.pk %}" class="btn"><i class="ti ti-refresh me-2"></i>Сбросить сценарий</a>{% endblock %}
+{% block content %}
+{% include "analytics/_tabs.html" with active="model" %}
+{% if base is None %}
+  <div class="alert alert-warning">Для модели не хватает данных: нужны ARPU, отток и CAC (в периоде должны быть платящие клиенты и маркетинг).</div>
+{% else %}
+<div class="row row-cards">
+  <div class="col-xl-4">
+    <form method="get" id="scenario" class="card">
+      <div class="card-header"><h3 class="card-title"><i class="ti ti-adjustments me-2 text-primary"></i>Сценарий</h3></div>
+      <div class="card-body">
+        {% for field, base_value, kind in sliders %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between"><label class="form-label mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            <span class="small text-secondary slider-value" data-for="{{ field.id_for_label }}" data-base="{{ base_value|stringformat:'f' }}" data-kind="{{ kind }}"></span></div>
+          {{ field }}
+          {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+        <div class="row g-2">
+          <div class="col-6 mb-2">{% include "_field.html" with field=form.margin %}</div>
+          <div class="col-6 mb-2">{% include "_field.html" with field=form.rate %}</div>
+        </div>
+        <div class="form-section mt-2 mb-2"><i class="ti ti-building-bank me-2"></i>Проект</div>
+        <div class="mb-3">{% include "_field.html" with field=form.investment %}</div>
+        <div class="mb-3">{% include "_field.html" with field=form.fixed_costs %}</div>
+        <div class="mb-3">{% include "_field.html" with field=form.horizon %}</div>
+        <button class="btn btn-primary w-100"><i class="ti ti-calculator me-2"></i>Пересчитать</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-xl-8">
+    {% if scenario %}
+    <div class="row row-cards mb-3">
+      <div class="col-sm-6 col-lg-3"><div class="card card-sm kpi h-100"><div class="card-body">
+        <div class="subheader">NPV проекта</div>
+        <div class="h2 mb-0 {% if plan.npv > 0 %}text-green{% else %}text-red{% endif %}">{{ plan.npv|money }}</div>
+        <div class="kpi-hint">за {{ scenario.horizon }} мес., без остаточной стоимости</div></div></div></div>
+      <div class="col-sm-6 col-lg-3"><div class="card card-sm kpi h-100"><div class="card-body">
+        <div class="subheader">IRR</div>
+        <div class="h2 mb-0">{% if plan.irr_annual is None %}—{% elif plan.irr_annual > 10 %}&gt; 1000%{% else %}{{ plan.irr_annual|pct:0 }}{% endif %}</div>
+        <div class="kpi-hint">{% if scenario.investment %}годовых · {{ plan.irr_monthly|pct:1 }} в месяц{% else %}укажите инвестиции{% endif %}</div></div></div></div>
+      <div class="col-sm-6 col-lg-3"><div class="card card-sm kpi h-100"><div class="card-body">
+        <div class="subheader">Окупаемость инвестиций</div>
+        <div class="h2 mb-0">{% if plan.payback_months %}{{ plan.payback_months }} мес.{% elif scenario.investment %}&gt; {{ scenario.horizon }} мес.{% else %}—{% endif %}</div>
+        <div class="kpi-hint">дисконтированная</div></div></div></div>
+      <div class="col-sm-6 col-lg-3"><div class="card card-sm kpi h-100"><div class="card-body">
+        <div class="subheader">Индекс доходности</div>
+        <div class="h2 mb-0">{{ plan.pi|num:2 }}</div>
+        <div class="kpi-hint">PI = (NPV + I) / I, ориентир &gt; 1</div></div></div></div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><h3 class="card-title">Юнит-экономика: база → сценарий</h3>
+        <div class="card-actions d-flex align-items-center gap-2">{% include "analytics/_verdict.html" with verdict=base_verdict %}<i class="ti ti-arrow-right text-secondary"></i>{% include "analytics/_verdict.html" with verdict=scenario_verdict %}</div></div>
+      <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+          <thead><tr><th>Показатель</th><th class="text-end">База</th><th class="text-end">Сценарий</th><th></th></tr></thead>
+          <tbody>
+          {% for row in compare %}
+            <tr><td>{{ row.label }}</td><td class="text-end text-secondary">{{ row.before|metric:row.fmt }}</td>
+              <td class="text-end fw-semibold">{{ row.after|metric:row.fmt }}</td>
+              <td class="text-end" style="width:2rem">{% if row.better is True %}<i class="ti ti-arrow-up-right text-green"></i>{% elif row.better is False %}<i class="ti ti-arrow-down-right text-red"></i>{% endif %}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if scenario %}
+  <div class="col-12"><div class="card">
+    <div class="card-header"><h3 class="card-title">Прогноз MRR и платящих клиентов</h3>
+      <div class="card-actions text-secondary small">в устойчивом состоянии ≈ {{ plan.steady_active|num:0 }} платящих (новые / отток)</div></div>
+    <div class="card-body"><img class="w-100" src="{{ forecast_chart }}" alt="Прогноз MRR"></div>
+  </div></div>
+  <div class="col-12"><div class="card">
+    <div class="card-header"><h3 class="card-title">Денежный поток проекта</h3>
+      <div class="card-actions text-secondary small">поток = платящие × ARPU × маржа − новые × CAC − постоянные расходы</div></div>
+    <div class="card-body"><img class="w-100" src="{{ cash_chart }}" alt="Денежный поток"></div>
+  </div></div>
+  <div class="col-lg-7"><div class="card h-100">
+    <div class="card-header"><h3 class="card-title">Чувствительность NPV проекта (±20%)</h3></div>
+    <div class="card-body"><img class="w-100" src="{{ tornado_chart }}" alt="Торнадо">
+      <div class="text-secondary small mt-2">Чем длиннее полоса, тем сильнее параметр влияет на NPV. Вертикальная линия — NPV сценария.</div></div>
+  </div></div>
+  <div class="col-lg-5"><div class="card h-100">
+    <div class="card-header"><h3 class="card-title">Формулы модели</h3></div>
+    <div class="card-body formula">
+      <div>платящие<sub>t</sub> = платящие<sub>t−1</sub> × (1 − отток) + новые</div>
+      <div>поток<sub>t</sub> = платящие<sub>t</sub> × ARPU × маржа − новые × CAC − постоянные</div>
+      <div>NPV = −I + Σ поток<sub>t</sub> / (1 + r<sub>мес</sub>)<sup>t</sup></div>
+      <div>IRR: NPV(IRR) = 0, годовая = (1 + IRR<sub>мес</sub>)<sup>12</sup> − 1</div>
+      <div>PI = (NPV + I) / I</div>
+      <div>Окупаемость: первый месяц, где накопленный дисконтированный поток ≥ 0</div>
+      <div class="text-secondary mt-2" style="font-family: var(--tblr-font-sans-serif)">Параметры постоянны на горизонте; остаточная стоимость бизнеса после горизонта не учитывается — оценка консервативная.</div>
+    </div>
+  </div></div>
+  <div class="col-12"><div class="card">
+    <div class="card-header"><h3 class="card-title">Прогноз по месяцам</h3></div>
+    <div class="table-responsive" style="max-height: 26rem">
+      <table class="table table-sm table-vcenter card-table">
+        <thead class="sticky-top bg-white"><tr><th>Месяц</th><th class="text-end">Платящих</th><th class="text-end">MRR</th><th class="text-end">Валовая прибыль</th>
+          <th class="text-end">Маркетинг</th><th class="text-end">Постоянные</th><th class="text-end">Поток</th><th class="text-end">Накопленный дисконт.</th></tr></thead>
+        <tbody>
+        {% if scenario.investment %}<tr class="text-secondary"><td>сейчас: инвестиции</td><td colspan="5"></td><td class="text-end text-red">−{{ scenario.investment|money }}</td><td class="text-end text-red">−{{ scenario.investment|money }}</td></tr>{% endif %}
+        {% for r in plan.rows %}
+          <tr><td>{{ r.month }}</td><td class="text-end">{{ r.active|num:0 }}</td><td class="text-end">{{ r.mrr|money }}</td><td class="text-end">{{ r.gross|money }}</td>
+            <td class="text-end">{{ r.marketing|money }}</td><td class="text-end">{{ r.fixed|money }}</td>
+            <td class="text-end {% if r.cash_flow < 0 %}text-red{% endif %}">{{ r.cash_flow|money }}</td>
+            <td class="text-end {% if r.cumulative < 0 %}text-red{% else %}text-green{% endif %}">{{ r.cumulative|money }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div></div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  // Только подписи к ползункам и автоотправка формы; все расчёты — на сервере
+  const fmt = {
+    pct: v => (v * 100).toFixed(1) + "%",
+    money: v => Math.round(v).toLocaleString("ru-RU") + " ₽",
+    count: v => Math.round(v).toLocaleString("ru-RU"),
+  };
+  document.querySelectorAll(".slider-value").forEach(label => {
+    const input = document.getElementById(label.dataset.for);
+    const show = () => {
+      const change = Number(input.value);
+      label.textContent = `${change > 0 ? "+" : ""}${change}% · ${fmt[label.dataset.kind](label.dataset.base * (1 + change / 100))}`;
+    };
+    input.addEventListener("input", show);
+    input.addEventListener("change", () => document.getElementById("scenario").submit());
+    show();
+  });
+</script>
+{% endblock %}

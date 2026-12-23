@@ -23,3 +23,13 @@ def num(value, digits=1):
     if value is None:
         return "—"
     return f"{value:.{digits}f}"
+
+
+@register.filter
+def metric(value, kind):
+    """Значение показателя по виду: money · pct · count · ratio · months."""
+    if kind == "money":
+        return money(value)
+    if kind == "pct":
+        return pct(value, 1)
+    return num(value, {"count": 0, "ratio": 2, "months": 1}[kind])

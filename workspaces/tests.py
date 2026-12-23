@@ -59,7 +59,9 @@ class WorkspaceTests(TestCase):
 
     def test_viewer_reads_but_cannot_create_or_delete(self):
         self.as_user(self.viewer)
-        self.assertEqual(self.client.get(self.report.get_absolute_url()).status_code, 200)
+        page = self.client.get(self.report.get_absolute_url())
+        self.assertContains(page, 'id="revenue-chart"')
+        self.assertContains(page, "data:image/svg+xml")
         self.assertEqual(self.client.get(reverse("analysis_create")).status_code, 403)
         self.assertEqual(self.client.post(reverse("analysis_delete", args=[self.report.pk])).status_code, 403)
 
@@ -107,6 +109,20 @@ class WorkspaceTests(TestCase):
         Membership.objects.filter(user=self.admin, workspace=self.team).delete()
         self.client.force_login(self.admin)
         self.assertNotContains(self.client.get(reverse("profile")), "okgpt")
+
+    def test_model_page(self):
+        self.as_user(self.viewer)
+        url = reverse("analysis_model", args=[self.report.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "NPV проекта")
+        self.assertContains(page, "data:image/svg+xml")
+        scenario = self.client.get(url, {"churn_change": -20, "arpu_change": 0, "cac_change": 0, "new_change": 0,
+                                         "margin": 50, "rate": 25, "investment": 1000, "fixed_costs": 0, "horizon": 12})
+        self.assertAlmostEqual(scenario.context["scenario"].churn, scenario.context["base"].churn * 0.8)
+        self.assertIsNotNone(scenario.context["plan"]["irr_annual"])
+        self.assertContains(self.client.get(url, {"horizon": 7}), "Выберите корректный вариант")
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_pdf_report(self):
         self.as_user(self.viewer)

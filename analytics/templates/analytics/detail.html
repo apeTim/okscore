@@ -24,6 +24,7 @@
 </div>
 {% endblock %}
 {% block content %}
+{% include "analytics/_tabs.html" with active="report" %}
 {% with s=analysis.metrics.summary m=analysis.mapping %}
 {% if analysis.status == "failed" %}
   <div class="alert alert-danger"><b>Анализ не выполнен.</b> {{ analysis.error }}</div>
@@ -68,10 +69,10 @@
 </div>
 
 <div class="row row-cards mb-3">
-  <div class="col-lg-7"><div class="card"><div class="card-header"><h3 class="card-title">MRR и платящие клиенты на конец месяца</h3></div>
-    <div class="card-body"><canvas id="revenue-chart" height="140"></canvas></div></div></div>
-  <div class="col-lg-5"><div class="card"><div class="card-header"><h3 class="card-title">Отток по месяцам, %</h3></div>
-    <div class="card-body"><canvas id="churn-chart" height="190"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h3 class="card-title">MRR и платящие клиенты на конец месяца</h3></div>
+    <div class="card-body"><img id="revenue-chart" class="w-100" src="{{ revenue_chart }}" alt="MRR и платящие клиенты по месяцам"></div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h3 class="card-title">Отток по месяцам, %</h3></div>
+    <div class="card-body"><img id="churn-chart" class="w-100" src="{{ churn_chart }}" alt="Отток по месяцам"></div></div></div>
 </div>
 
 <div class="card mb-3">
@@ -178,31 +179,4 @@
 </div>
 {% endif %}
 {% endwith %}
-{% endblock %}
-
-{% block scripts %}
-{% if chart %}
-{{ chart|json_script:"chart-data" }}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-<script>
-  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-  Chart.defaults.color = "#667382";
-  const d = JSON.parse(document.getElementById("chart-data").textContent);
-  new Chart(document.getElementById("revenue-chart"), {
-    data: {
-      labels: d.months,
-      datasets: [
-        {type: "bar", label: "MRR, ₽", data: d.mrr, backgroundColor: "rgba(6,111,209,.85)", borderRadius: 6, yAxisID: "y"},
-        {type: "line", label: "Платящих клиентов", data: d.active, borderColor: "#2fb344", backgroundColor: "#2fb344", borderWidth: 2.5, yAxisID: "y1", tension: .3},
-      ],
-    },
-    options: {scales: {y: {position: "left"}, y1: {position: "right", grid: {drawOnChartArea: false}}}},
-  });
-  new Chart(document.getElementById("churn-chart"), {
-    type: "line",
-    data: {labels: d.months, datasets: [{label: "Churn, %", data: d.churn, borderColor: "#d63939", tension: .3}]},
-    options: {plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true}}},
-  });
-</script>
-{% endif %}
 {% endblock %}

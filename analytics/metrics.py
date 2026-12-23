@@ -29,6 +29,52 @@ def div(a, b):
     return a / b if b else None
 
 
+def monthly_rate_from_annual(annual_rate):
+    """Месячная ставка, эквивалентная годовой: (1 + r_год)^(1/12) − 1."""
+    return (1 + annual_rate) ** (1 / 12) - 1
+
+
+def unit_economics(arpu, churn, margin, monthly_rate, cac):
+    """Юнит-экономика клиента. None там, где показатель не определён (нет данных или деление на ноль)."""
+    margin_per_month = arpu * margin if arpu is not None else None
+    ltv = div(margin_per_month, churn) if margin_per_month is not None else None
+    # Дисконтированный LTV: сумма маржи клиента по месяцам с учётом оттока и стоимости денег,
+    # первая оплата в момент привлечения: Σ m·(1-c)^t / (1+r)^t = m·(1+r)/(r+c)
+    dltv = (
+        div(margin_per_month * (1 + monthly_rate), monthly_rate + churn)
+        if margin_per_month is not None and churn is not None
+        else None
+    )
+    npv = dltv - cac if dltv is not None and cac is not None else None
+    return {
+        "ltv": ltv,
+        "dltv": dltv,
+        "npv": npv,
+        "ltv_cac": div(ltv, cac) if ltv is not None and cac is not None else None,
+        "payback_months": div(cac, margin_per_month) if cac is not None and margin_per_month is not None else None,
+    }
+
+
+def assess(unit):
+    """Критерии привлекательности и вердикт по юнит-экономике."""
+    npv, ltv_cac, payback = unit["npv"], unit["ltv_cac"], unit["payback_months"]
+    checks = [
+        {"name": "NPV клиента > 0", "passed": None if npv is None else npv > 0},
+        {"name": f"LTV/CAC ≥ {LTV_CAC_TARGET}", "passed": None if ltv_cac is None else ltv_cac >= LTV_CAC_TARGET},
+        {"name": f"Окупаемость CAC ≤ {PAYBACK_LIMIT_MONTHS} мес.",
+         "passed": None if payback is None else payback <= PAYBACK_LIMIT_MONTHS},
+    ]
+    if npv is None:
+        verdict = "Недостаточно данных"
+    elif npv <= 0:
+        verdict = "Непривлекательно"
+    elif all(c["passed"] for c in checks):
+        verdict = "Привлекательно"
+    else:
+        verdict = "Под вопросом"
+    return checks, verdict
+
+
 def compute(payments, month_from, month_to, data_end, marketing_spend, gross_margin_pct, discount_rate_pct):
     """payments: (customer_id, paid_at, amount, period_days) со всей историей до конца периода.
     data_end: последняя дата, за которую есть данные (снимок незавершённого месяца берём на неё)."""
@@ -89,38 +135,13 @@ def compute(payments, month_from, month_to, data_end, marketing_spend, gross_mar
     new_customers = sum(r["new"] for r in monthly)
     trials_matured = sum(r["trials_matured"] for r in monthly)
     margin = gross_margin_pct / 100
-    monthly_rate = (1 + discount_rate_pct / 100) ** (1 / 12) - 1
+    monthly_rate = monthly_rate_from_annual(discount_rate_pct / 100)
 
     arpu = div(sum(r["mrr"] for r in monthly), customer_months)
     churn = div(sum(r["churned"] for r in monthly), sum(r["prev_active"] for r in monthly))
-    margin_per_month = arpu * margin if arpu is not None else None
     cac = div(marketing_spend, new_customers)
-    ltv = div(margin_per_month, churn) if margin_per_month is not None else None
-    # Дисконтированный LTV: сумма маржи клиента по месяцам с учётом оттока и стоимости денег,
-    # первая оплата в момент привлечения: Σ m·(1-c)^t / (1+r)^t = m·(1+r)/(r+c)
-    dltv = (
-        div(margin_per_month * (1 + monthly_rate), monthly_rate + churn)
-        if margin_per_month is not None and churn is not None
-        else None
-    )
-    npv = dltv - cac if dltv is not None and cac is not None else None
-    ltv_cac = div(ltv, cac) if ltv is not None and cac is not None else None
-    payback = div(cac, margin_per_month) if cac is not None and margin_per_month is not None else None
-
-    checks = [
-        {"name": "NPV клиента > 0", "passed": None if npv is None else npv > 0},
-        {"name": f"LTV/CAC ≥ {LTV_CAC_TARGET}", "passed": None if ltv_cac is None else ltv_cac >= LTV_CAC_TARGET},
-        {"name": f"Окупаемость CAC ≤ {PAYBACK_LIMIT_MONTHS} мес.",
-         "passed": None if payback is None else payback <= PAYBACK_LIMIT_MONTHS},
-    ]
-    if npv is None:
-        verdict = "Недостаточно данных"
-    elif npv <= 0:
-        verdict = "Непривлекательно"
-    elif all(c["passed"] for c in checks):
-        verdict = "Привлекательно"
-    else:
-        verdict = "Под вопросом"
+    unit = unit_economics(arpu, churn, margin, monthly_rate, cac)
+    checks, verdict = assess(unit)
 
     return {
         "summary": {
@@ -135,11 +156,7 @@ def compute(payments, month_from, month_to, data_end, marketing_spend, gross_mar
             "arpu": arpu,
             "churn": churn,
             "cac": cac,
-            "ltv": ltv,
-            "dltv": dltv,
-            "npv": npv,
-            "ltv_cac": ltv_cac,
-            "payback_months": payback,
+            **unit,
             "monthly_rate": monthly_rate,
             "data_end": data_end.strftime("%Y-%m-%d"),
         },
