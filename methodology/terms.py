@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import metrics, model
+from analytics import metrics, model
 
 CATEGORIES = {
     "revenue": "Выручка и клиенты",

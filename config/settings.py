@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "workspaces",
     "analytics",
+    "methodology",
 ]
 
 MIDDLEWARE = [

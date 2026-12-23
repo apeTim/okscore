@@ -14,8 +14,8 @@ from django.views.decorators.http import require_POST
 
 from workspaces.models import Membership, current_membership, personal_membership, switch_workspace
 
-from . import methodology, model, report
-from .forms import AnalysisForm, CalculatorForm, ScenarioForm
+from . import model, report
+from .forms import AnalysisForm, ScenarioForm
 from .models import Analysis
 from .pipeline import run_analysis
 
@@ -158,23 +158,3 @@ def profile(request):
     """Профиль: команды пользователя и история всех его анализов в пространствах, где он состоит."""
     history = Analysis.objects.filter(created_by=request.user, workspace__memberships__user=request.user)
     return render(request, "analytics/profile.html", {"history": history.select_related("workspace", "created_by")})
-
-
-@login_required
-def methodology_index(request):
-    groups = [(title, [t for t in methodology.TERMS if t.category == key])
-              for key, title in methodology.CATEGORIES.items()]
-    return render(request, "analytics/methodology.html", {"groups": groups})
-
-
-@login_required
-def methodology_term(request, slug):
-    term = methodology.BY_SLUG.get(slug)
-    if term is None:
-        raise Http404
-    form = CalculatorForm(term.inputs, request.GET or {i.name: i.default for i in term.inputs})
-    context = {"term": term, "form": form, "category": methodology.CATEGORIES[term.category],
-               "related": [methodology.BY_SLUG[s] for s in term.related]}
-    if form.is_valid():
-        context["result"], context["substitution"] = methodology.calculate(term, form.cleaned_data)
-    return render(request, "analytics/term.html", context)
