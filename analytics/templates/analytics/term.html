@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load fmt %}
+{% block title %}{{ term.title }} · Методология{% endblock %}
+{% block pretitle %}<a href="{% url 'methodology' %}">Методология</a> · {{ category }}{% endblock %}
+{% block page_title %}{{ term.title }}{% endblock %}
+{% block subtitle %}<div class="text-secondary mt-1">{{ term.short }}</div>{% endblock %}
+{% block content %}
+<div class="row row-cards">
+  <div class="col-lg-7">
+    <div class="card mb-3"><div class="card-body">
+      {% for paragraph in term.about %}<p>{{ paragraph }}</p>{% endfor %}
+      <div class="term-formula mb-3">{{ term.formula|safe }}</div>
+      <dl class="row mb-0 small">
+        {% for symbol, meaning in term.legend %}
+        <dt class="col-sm-3 fw-semibold">{{ symbol|safe }}</dt><dd class="col-sm-9 text-secondary">{{ meaning }}</dd>
+        {% endfor %}
+      </dl>
+    </div></div>
+    <div class="card mb-3"><div class="card-body d-flex gap-3">
+      <span class="avatar bg-blue-lt"><i class="ti ti-settings"></i></span>
+      <div><h4 class="mb-1">Как считаем в OkScore</h4><div class="text-secondary">{{ term.in_app|safe }}</div></div>
+    </div></div>
+    <div class="card mb-3"><div class="card-body d-flex gap-3">
+      <span class="avatar bg-green-lt"><i class="ti ti-bulb"></i></span>
+      <div><h4 class="mb-1">Как читать</h4><div class="text-secondary">{{ term.reading }}</div></div>
+    </div></div>
+    {% if related %}
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="text-secondary small me-1">Связанные термины:</span>
+      {% for r in related %}<a href="{% url 'methodology_term' r.slug %}" class="badge bg-primary-lt fs-5 py-2 px-3"><i class="ti ti-{{ r.icon }} me-1"></i>{{ r.title }}</a>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-lg-5">
+    <form id="calc" method="get" class="card sticky-lg">
+      <div class="card-header"><h3 class="card-title"><i class="ti ti-calculator me-2 text-primary"></i>Калькулятор</h3>
+        <div class="card-actions"><a href="{% url 'methodology_term' term.slug %}" class="btn btn-sm btn-ghost-secondary"><i class="ti ti-refresh me-1"></i>Сбросить</a></div></div>
+      <div class="card-body">
+        {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {% if field.field.unit %}<div class="input-group">{{ field }}<span class="input-group-text">{{ field.field.unit }}</span></div>{% else %}{{ field }}{% endif %}
+          {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+        {% if form.is_valid %}
+        <div class="calc-result">
+          <div class="small opacity-75">{{ term.title }}</div>
+          <div class="calc-value" id="calc-value">{{ result|metric:term.kind }}</div>
+          <div class="formula small mt-1">{{ substitution }}</div>
+        </div>
+        {% if result is None %}<div class="text-secondary small mt-2">Показатель не определён при этих значениях (деление на ноль или нет смены знака потока).</div>{% endif %}
+        {% endif %}
+      </div>
+      <div class="card-footer"><button class="btn btn-primary w-100"><i class="ti ti-equal me-1"></i>Посчитать</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Пересчёт сразу после изменения поля
+  document.querySelectorAll("#calc input").forEach(el => el.addEventListener("change", () => el.form.requestSubmit()));
+</script>
+{% endblock %}

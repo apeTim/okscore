@@ -27,7 +27,9 @@ def num(value, digits=1):
 
 @register.filter
 def metric(value, kind):
-    """Значение показателя по виду: money · pct · count · ratio · months."""
+    """Значение показателя по виду: money · pct · count · ratio · months · text."""
+    if kind == "text":
+        return value
     if kind == "money":
         return money(value)
     if kind == "pct":

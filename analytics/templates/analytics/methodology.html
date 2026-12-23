@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Методология{% endblock %}
+{% block pretitle %}Справка{% endblock %}
+{% block page_title %}Методология{% endblock %}
+{% block subtitle %}<div class="text-secondary mt-1">Как OkScore считает показатели: термины, формулы и калькуляторы.</div>{% endblock %}
+{% block actions %}
+<div class="input-icon" style="min-width:260px">
+  <span class="input-icon-addon"><i class="ti ti-search"></i></span>
+  <input id="term-search" type="search" class="form-control" placeholder="Найти термин…" autocomplete="off">
+</div>
+{% endblock %}
+{% block content %}
+{% for title, terms in groups %}
+<section class="term-group mb-4">
+  <h3 class="mb-3">{{ title }}</h3>
+  <div class="row row-cards">
+    {% for term in terms %}
+    <div class="col-sm-6 col-xl-3 term-item" data-search="{{ term.title|lower }} {{ term.short|lower }}">
+      <a href="{% url 'methodology_term' term.slug %}" class="card card-link term-card h-100">
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="avatar avatar-sm bg-primary-lt"><i class="ti ti-{{ term.icon }}"></i></span>
+            <h4 class="mb-0">{{ term.title }}</h4>
+          </div>
+          <div class="text-secondary small">{{ term.short }}</div>
+        </div>
+        <div class="card-footer small text-primary py-2"><i class="ti ti-calculator me-1"></i>Формула и калькулятор</div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+<div id="term-empty" class="empty d-none"><p class="empty-title">Ничего не нашлось</p></div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const search = document.getElementById("term-search");
+  search.addEventListener("input", () => {
+    const query = search.value.trim().toLowerCase();
+    document.querySelectorAll(".term-item").forEach(el => el.classList.toggle("d-none", !el.dataset.search.includes(query)));
+    document.querySelectorAll(".term-group").forEach(g => g.classList.toggle("d-none", !g.querySelector(".term-item:not(.d-none)")));
+    document.getElementById("term-empty").classList.toggle("d-none", !!document.querySelector(".term-item:not(.d-none)"));
+  });
+</script>
+{% endblock %}

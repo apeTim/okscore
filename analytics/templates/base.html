@@ -50,6 +50,9 @@
           <li class="nav-item {% if url == 'analysis_create' %}active{% endif %}">
             <a class="nav-link" href="{% url 'analysis_create' %}"><span class="nav-link-icon"><i class="ti ti-circle-plus"></i></span><span class="nav-link-title">Новый анализ</span></a></li>
           {% endif %}
+          <li class="nav-section">Справка</li>
+          <li class="nav-item {% if url == 'methodology' or url == 'methodology_term' %}active{% endif %}">
+            <a class="nav-link" href="{% url 'methodology' %}"><span class="nav-link-icon"><i class="ti ti-book"></i></span><span class="nav-link-title">Методология</span></a></li>
           <li class="nav-section">Аккаунт</li>
           {% if not membership.workspace.personal %}
           <li class="nav-item {% if url == 'team' %}active{% endif %}">
