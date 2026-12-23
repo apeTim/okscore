@@ -1,5 +1,6 @@
 Django==5.2.*
 psycopg[binary]==3.2.*
+numpy==2.*
 pandas==2.3.*
 openai==2.*
 gunicorn==23.*

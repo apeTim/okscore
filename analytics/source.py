@@ -1,13 +1,12 @@
 """Подключение к базе пользователя: только чтение, только внешние адреса."""
 
 import ipaddress
-import math
 import re
 import socket
 from contextlib import contextmanager
-from decimal import Decimal
 from urllib.parse import unquote, urlsplit
 
+import numpy as np
 import psycopg
 from django.conf import settings
 from psycopg import sql
@@ -231,7 +230,7 @@ def period_days(value, unit):
         if not match or text in ("P", "PT") or text.endswith("T"):
             raise SourceError(f"Непонятная длительность периода: {value!r}")
         years, months, weeks, days, hours, minutes, seconds = (int(g or 0) for g in match.groups())
-        return years * 365 + months * 30 + weeks * 7 + days + math.ceil((hours * 3600 + minutes * 60 + seconds) / 86400)
+        return years * 365 + months * 30 + weeks * 7 + days + int(np.ceil((hours * 3600 + minutes * 60 + seconds) / 86400))
     if not text.isdigit():
         raise SourceError(f"Непонятная длительность периода: {value!r}")
     return int(text) * (30 if unit == "months" else 1)
@@ -262,9 +261,8 @@ def extract_payments(conn, schema, mapping, until):
     rows = conn.execute(query, params).fetchall()
     if len(rows) > MAX_ROWS:
         raise SourceError(f"Слишком много платежей (больше {MAX_ROWS:,}), сузьте выборку")
-    cent = Decimal("0.01")
     unit = mapping.period.unit if mapping.period else None
     return [
-        (customer_id, paid_at, value.quantize(cent), period_days(period, unit))
+        (customer_id, paid_at, float(np.round(float(value), 2)), period_days(period, unit))
         for customer_id, paid_at, value, period in rows
     ]

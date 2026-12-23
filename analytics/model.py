@@ -1,7 +1,8 @@
 """Инвестиционная модель: сценарии «что если» и прогноз денежных потоков всего сервиса. Без ИИ, только формулы.
 
-Прогноз по месяцам t = 1..H при постоянных параметрах сценария:
+Прогноз по месяцам t = 1..H при постоянных параметрах сценария (всё — массивами numpy):
   платящие_t = платящие_{t−1} · (1 − отток) + новые        (старт — платящие на конец анализа)
+             = платящие_0 · (1 − отток)^t + новые · Σ_{k<t} (1 − отток)^k
   поток_t    = платящие_t · ARPU · маржа − новые · CAC − постоянные расходы
   NPV        = −инвестиции + Σ поток_t / (1 + r_мес)^t
 IRR — месячная ставка, при которой NPV = 0, в пересчёте на год.
@@ -9,6 +10,7 @@ IRR — месячная ставка, при которой NPV = 0, в пер�
 
 from dataclasses import dataclass, replace
 
+import numpy as np
 import pandas as pd
 
 from . import metrics
@@ -51,7 +53,7 @@ def base_scenario(analysis):
         churn=s["churn"],
         arpu=s["arpu"],
         cac=s["cac"],
-        new_per_month=s["new_customers"] / len(analysis.metrics["monthly"]),
+        new_per_month=float(np.mean([row["new"] for row in analysis.metrics["monthly"]])),
         margin=float(analysis.gross_margin) / 100,
         annual_rate=float(analysis.discount_rate) / 100,
     )
@@ -66,7 +68,8 @@ def unit(scenario):
 
 def npv(cash_flows, rate):
     """Чистая приведённая стоимость; cash_flows[0] — в момент 0."""
-    return sum(cf / (1 + rate) ** t for t, cf in enumerate(cash_flows))
+    flows = np.asarray(cash_flows, dtype=float)
+    return float(flows @ np.power(1 + rate, -np.arange(flows.size)))
 
 
 def irr(cash_flows, lo=-0.99, hi=10.0):
@@ -86,30 +89,34 @@ def irr(cash_flows, lo=-0.99, hi=10.0):
 
 def forecast(scenario, active_start, month_to):
     """Помесячный прогноз и итоговые показатели проекта."""
-    r = scenario.monthly_rate
-    first = pd.Period(month_to, freq="M") + 1
-    rows, active, cumulative = [], float(active_start), -scenario.investment
-    for t in range(1, scenario.horizon + 1):
-        active = active * (1 - scenario.churn) + scenario.new_per_month
-        mrr = active * scenario.arpu
-        gross = mrr * scenario.margin
-        marketing = scenario.new_per_month * scenario.cac
-        cash_flow = gross - marketing - scenario.fixed_costs
-        cumulative += cash_flow / (1 + r) ** t
-        rows.append({
-            "month": str(first + t - 1), "active": active, "mrr": mrr, "gross": gross,
-            "marketing": marketing, "fixed": scenario.fixed_costs, "cash_flow": cash_flow, "cumulative": cumulative,
-        })
-    flows = [-scenario.investment] + [row["cash_flow"] for row in rows]
-    monthly_irr = irr(flows) if scenario.investment > 0 else None
-    payback = next((i + 1 for i, row in enumerate(rows) if row["cumulative"] >= 0), None)
+    t = np.arange(1, scenario.horizon + 1)
+    keep = 1 - scenario.churn
+    active = active_start * np.power(keep, t) + scenario.new_per_month * np.cumsum(np.power(keep, t - 1))
+    mrr = active * scenario.arpu
+    gross = mrr * scenario.margin
+    marketing = np.full(t.size, scenario.new_per_month * scenario.cac)
+    fixed = np.full(t.size, scenario.fixed_costs)
+    cash_flow = gross - marketing - fixed
+    cumulative = -scenario.investment + np.cumsum(cash_flow * np.power(1 + scenario.monthly_rate, -t))
+    months = pd.period_range(pd.Period(month_to, freq="M") + 1, periods=t.size, freq="M").strftime("%Y-%m")
+
+    rows = [
+        {"month": month, "active": a, "mrr": r, "gross": g, "marketing": mk, "fixed": f, "cash_flow": cf, "cumulative": cu}
+        for month, a, r, g, mk, f, cf, cu in zip(months, *(x.tolist() for x in
+                                                      (active, mrr, gross, marketing, fixed, cash_flow, cumulative)))
+    ]
+    flows = np.concatenate(([-scenario.investment], cash_flow))
+    total = npv(flows, scenario.monthly_rate)
+    invested = scenario.investment > 0
+    monthly_irr = irr(flows) if invested else None
+    paid_back = np.flatnonzero(cumulative >= 0)
     return {
         "rows": rows,
-        "npv": npv(flows, r),
+        "npv": total,
         "irr_monthly": monthly_irr,
-        "irr_annual": (1 + monthly_irr) ** 12 - 1 if monthly_irr is not None else None,
-        "payback_months": payback if scenario.investment > 0 else None,
-        "pi": (npv(flows, r) + scenario.investment) / scenario.investment if scenario.investment > 0 else None,
+        "irr_annual": float(np.power(1 + monthly_irr, 12) - 1) if monthly_irr is not None else None,
+        "payback_months": int(paid_back[0]) + 1 if invested and paid_back.size else None,
+        "pi": (total + scenario.investment) / scenario.investment if invested else None,
         "steady_active": metrics.div(scenario.new_per_month, scenario.churn),
     }
 

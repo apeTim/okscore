@@ -1,6 +1,7 @@
 from collections import Counter
 from dataclasses import asdict
 
+import numpy as np
 from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -131,7 +132,8 @@ def analysis_model(request, pk):
     rows = []
     for key, label, fmt, higher_better in COMPARE:
         before, after = before_all[key], after_all[key]
-        better = None if before is None or after is None or abs(after - before) < 1e-9 else (after > before) == higher_better
+        same = before is None or after is None or np.isclose(after, before, rtol=0, atol=1e-9)
+        better = None if same else (after > before) == higher_better
         rows.append({"label": label, "fmt": fmt, "before": before, "after": after, "better": better})
     context.update({
         "scenario": scenario, "plan": plan, "compare": rows,

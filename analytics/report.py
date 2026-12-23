@@ -4,6 +4,7 @@ import base64
 import io
 
 import matplotlib
+import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -39,7 +40,7 @@ def chart_data(monthly):
         "months": [r["month"] for r in monthly],
         "mrr": [r["mrr"] for r in monthly],
         "active": [r["active"] for r in monthly],
-        "churn": [None if r["churn_rate"] is None else round(r["churn_rate"] * 100, 2) for r in monthly],
+        "churn": [None if r["churn_rate"] is None else float(np.round(r["churn_rate"] * 100, 2)) for r in monthly],
     }
 
 

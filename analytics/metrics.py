@@ -9,6 +9,7 @@
 
 from datetime import timedelta
 
+import numpy as np
 import pandas as pd
 
 TRIAL_MAX_DAYS = 7
@@ -26,12 +27,12 @@ class MetricsError(Exception):
 
 def div(a, b):
     """Деление; None, если знаменатель равен нулю (показатель не определён)."""
-    return a / b if b else None
+    return float(np.divide(a, b)) if b else None
 
 
 def monthly_rate_from_annual(annual_rate):
     """Месячная ставка, эквивалентная годовой: (1 + r_год)^(1/12) − 1."""
-    return (1 + annual_rate) ** (1 / 12) - 1
+    return float(np.power(1 + annual_rate, 1 / 12) - 1)
 
 
 def unit_economics(arpu, churn, margin, monthly_rate, cac):
@@ -128,31 +129,34 @@ def compute(payments, month_from, month_to, data_end, marketing_spend, gross_mar
         cohorts.append({
             "month": m.strftime("%Y-%m"),
             "size": len(members),
-            "retention": [len(members & set(snapshot(m + k).index)) / len(members) for k in range(horizon)],
+            "retention": (np.array([len(members & set(snapshot(m + k).index)) for k in range(horizon)])
+                          / len(members)).tolist(),
         })
 
-    customer_months = sum(r["active"] for r in monthly)
-    new_customers = sum(r["new"] for r in monthly)
-    trials_matured = sum(r["trials_matured"] for r in monthly)
+    # Итоги за период: суммы по месяцам массивами numpy
+    total = {key: np.sum([r[key] for r in monthly]) for key in (
+        "active", "new", "churned", "prev_active", "mrr", "cash", "trial_cash",
+        "trials_started", "trials_matured", "trials_converted")}
+    new_customers, trials_matured = int(total["new"]), int(total["trials_matured"])
     margin = gross_margin_pct / 100
     monthly_rate = monthly_rate_from_annual(discount_rate_pct / 100)
 
-    arpu = div(sum(r["mrr"] for r in monthly), customer_months)
-    churn = div(sum(r["churned"] for r in monthly), sum(r["prev_active"] for r in monthly))
+    arpu = div(total["mrr"], total["active"])
+    churn = div(total["churned"], total["prev_active"])
     cac = div(marketing_spend, new_customers)
     unit = unit_economics(arpu, churn, margin, monthly_rate, cac)
     checks, verdict = assess(unit)
 
     return {
         "summary": {
-            "cash_total": sum(r["cash"] for r in monthly),
-            "trial_cash_total": sum(r["trial_cash"] for r in monthly),
+            "cash_total": float(total["cash"]),
+            "trial_cash_total": float(total["trial_cash"]),
             "mrr_last": monthly[-1]["mrr"],
             "active_last": monthly[-1]["active"],
             "new_customers": new_customers,
-            "trials_started": sum(r["trials_started"] for r in monthly),
+            "trials_started": int(total["trials_started"]),
             "trials_matured": trials_matured,
-            "trial_conversion": div(sum(r["trials_converted"] for r in monthly), trials_matured),
+            "trial_conversion": div(total["trials_converted"], trials_matured),
             "arpu": arpu,
             "churn": churn,
             "cac": cac,
