@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Анализы{% endblock %}
+{% block page_title %}Анализы{% endblock %}
+{% block actions %}{% if membership.can_analyze %}<a href="{% url 'analysis_create' %}" class="btn btn-primary"><i class="ti ti-plus me-2"></i>Новый анализ</a>{% endif %}{% endblock %}
+{% block content %}
+{% if analyses %}
+<div class="row row-cards mb-3">
+  <div class="col-sm-6 col-lg-3"><div class="card card-sm kpi"><div class="card-body d-flex align-items-center gap-3">
+    <span class="kpi-icon bg-primary-lt"><i class="ti ti-report-analytics"></i></span>
+    <div><div class="subheader">Всего анализов</div><div class="h2 mb-0">{{ analyses|length }}</div></div></div></div></div>
+  {% for verdict, count in verdicts %}
+  <div class="col-sm-6 col-lg-3"><div class="card card-sm kpi"><div class="card-body d-flex align-items-center gap-3">
+    <span class="kpi-icon {% cycle 'bg-green-lt' 'bg-yellow-lt' 'bg-red-lt' %}"><i class="ti {% cycle 'ti-circle-check' 'ti-alert-triangle' 'ti-circle-x' %}"></i></span>
+    <div><div class="subheader">{{ verdict }}</div><div class="h2 mb-0">{{ count }}</div></div></div></div></div>
+  {% endfor %}
+</div>
+<div class="card">
+  <div class="card-header"><h3 class="card-title">История анализов</h3>
+    <div class="card-actions text-secondary small">{% if membership.workspace.personal %}личное пространство{% else %}видна всей команде{% endif %}</div></div>
+  {% include "analytics/_history_table.html" with analyses=analyses %}
+</div>
+{% else %}
+<div class="card"><div class="empty py-6">
+  <div class="mb-3"><span class="empty-icon-lg"><i class="ti ti-chart-arrows-vertical"></i></span></div>
+  <p class="empty-title">Анализов пока нет</p>
+  <p class="empty-subtitle text-secondary">Подключите базу подписочного сервиса и получите оценку его инвестиционной привлекательности: MRR, отток, LTV, CAC и NPV.</p>
+  {% if membership.can_analyze %}<div class="empty-action"><a href="{% url 'analysis_create' %}" class="btn btn-primary"><i class="ti ti-plus me-2"></i>Новый анализ</a></div>{% endif %}
+</div></div>
+{% endif %}
+{% endblock %}

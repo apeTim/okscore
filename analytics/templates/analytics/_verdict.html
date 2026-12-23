@@ -1,0 +1,4 @@
+{% if verdict == "Привлекательно" %}<span class="badge bg-green-lt"><i class="ti ti-circle-check me-1"></i>{{ verdict }}</span>
+{% elif verdict == "Под вопросом" %}<span class="badge bg-yellow-lt"><i class="ti ti-alert-triangle me-1"></i>{{ verdict }}</span>
+{% elif verdict == "Непривлекательно" %}<span class="badge bg-red-lt"><i class="ti ti-circle-x me-1"></i>{{ verdict }}</span>
+{% else %}<span class="badge bg-secondary-lt"><i class="ti ti-help-circle me-1"></i>{{ verdict }}</span>{% endif %}

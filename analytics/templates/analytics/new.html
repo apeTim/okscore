@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Новый анализ{% endblock %}
+{% block page_title %}Новый анализ{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-body p-4">
+        <form method="post" id="analysis-form">{% csrf_token %}
+          {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+          <div class="form-section mb-2"><i class="ti ti-database me-2"></i>Источник данных</div>
+          <div class="mb-3">{% include "_field.html" with field=form.name %}</div>
+          <div class="mb-3">{% include "_field.html" with field=form.db_url %}</div>
+          <div class="mb-4">{% include "_field.html" with field=form.instructions %}</div>
+          <div class="form-section mb-2"><i class="ti ti-calendar me-2"></i>Период</div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">{% include "_field.html" with field=form.month_from %}</div>
+            <div class="col-md-6">{% include "_field.html" with field=form.month_to %}</div>
+          </div>
+          <div class="form-section mb-2"><i class="ti ti-coin me-2"></i>Финансовые параметры <span class="text-secondary fw-normal">— их нет в базе оплат</span></div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-4">{% include "_field.html" with field=form.marketing_spend %}</div>
+            <div class="col-md-4">{% include "_field.html" with field=form.gross_margin %}</div>
+            <div class="col-md-4">{% include "_field.html" with field=form.discount_rate %}</div>
+          </div>
+          <button class="btn btn-primary btn-lg" id="submit-btn"><i class="ti ti-sparkles me-2"></i>Запустить анализ</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Как это работает</h3></div>
+      <div class="list-group list-group-flush">
+        <div class="list-group-item d-flex gap-3"><span class="step-icon bg-primary-lt"><i class="ti ti-lock"></i></span>
+          <div>Подключаемся к базе <b>только на чтение</b>. Пароль не сохраняется.</div></div>
+        <div class="list-group-item d-flex gap-3"><span class="step-icon bg-purple-lt"><i class="ti ti-robot"></i></span>
+          <div><b>AI-агент</b> видит только схему базы и частые значения колонок (статусы, тарифы), без строк с данными клиентов.
+            Он находит таблицу оплат и превращает ваше пожелание в фильтры. SQL он не пишет.</div></div>
+        <div class="list-group-item d-flex gap-3"><span class="step-icon bg-cyan-lt"><i class="ti ti-table"></i></span>
+          <div>Оплаты приводятся к <b>единому формату</b>: клиент · дата · сумма · период.</div></div>
+        <div class="list-group-item d-flex gap-3"><span class="step-icon bg-green-lt"><i class="ti ti-math-function"></i></span>
+          <div>Метрики (churn, ARPU, LTV, CAC, NPV) считаются <b>по формулам, без ИИ</b>.</div></div>
+      </div>
+    </div>
+    {% if demo_db_url %}
+    <div class="card mt-3">
+      <div class="card-header"><h3 class="card-title">Демо-база</h3></div>
+      <div class="card-body">
+        <p class="text-secondary">Синтетический сервис с известными параметрами: 60% клиентов начинают с пробного дня за 1 ₽,
+          40% из них покупают подписку; отток 7% в месяц; тарифы 499 ₽ (70%) и 999 ₽ (30%); январь 2025 — ноябрь 2026.</p>
+        <code class="d-block mb-2">{{ demo_db_url }}</code>
+        <button type="button" class="btn btn-sm" id="demo-btn" data-url="{{ demo_db_url }}">Подставить</button>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.getElementById("analysis-form").addEventListener("submit", () => {
+    const btn = document.getElementById("submit-btn");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Агент изучает базу, это до минуты…';
+  });
+  const demo = document.getElementById("demo-btn");
+  if (demo) demo.addEventListener("click", () => {
+    document.getElementById("id_db_url").value = demo.dataset.url;
+    if (!document.getElementById("id_name").value) document.getElementById("id_name").value = "Демо-сервис";
+    document.getElementById("id_month_from").value = "2025-01";
+    document.getElementById("id_month_to").value = "2026-11";
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% load fmt %}<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 15mm 14mm 17mm;
+    @bottom-left { content: "OkScore · анализ №{{ analysis.pk }} · {{ analysis.name }}"; font: 7.5pt Inter; color: #94a3b8; }
+    @bottom-right { content: "стр. " counter(page) " из " counter(pages); font: 7.5pt Inter; color: #94a3b8; } }
+  * { box-sizing: border-box; }
+  body { font-family: Inter, sans-serif; font-size: 9pt; color: #1e293b; line-height: 1.45; margin: 0; }
+  h1 { font-size: 19pt; margin: 0 0 2mm; letter-spacing: -.02em; }
+  h2 { font-size: 11pt; margin: 7mm 0 2.5mm; }
+  .muted { color: #64748b; }
+  .brand { display: flex; justify-content: space-between; align-items: center; padding-bottom: 4mm; border-bottom: 1px solid #e2e8f0; margin-bottom: 6mm; }
+  .brand b { font-size: 12pt; margin-left: 2mm; vertical-align: middle; }
+  .brand svg { vertical-align: middle; }
+  .meta { font-size: 8.5pt; color: #64748b; }
+  .verdict { margin: 5mm 0; padding: 4mm 5mm; border-radius: 3mm; color: #fff; background: linear-gradient(135deg, #066fd1, #4263eb 55%, #7048e8); }
+  .verdict .label { font-size: 8pt; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
+  .verdict .value { font-size: 16pt; font-weight: 700; }
+  .grid { display: flex; flex-wrap: wrap; gap: 3mm; }
+  .kpi { width: calc(25% - 2.25mm); border: 1px solid #e2e8f0; border-radius: 2.5mm; padding: 3mm; }
+  .kpi .t { font-size: 6.8pt; text-transform: uppercase; letter-spacing: .06em; color: #64748b; }
+  .kpi .v { font-size: 12.5pt; font-weight: 700; margin: 1mm 0; white-space: nowrap; }
+  .kpi .h { font-size: 7pt; color: #64748b; }
+  .kpi.green .v { color: #2fb344; } .kpi.red .v { color: #d63939; }
+  table { width: 100%; border-collapse: collapse; font-size: 8pt; }
+  th { text-align: left; font-size: 6.8pt; text-transform: uppercase; letter-spacing: .05em; color: #64748b; font-weight: 600; border-bottom: 1px solid #cbd5e1; padding: 1.6mm 1.5mm; }
+  td { border-bottom: 1px solid #eef2f6; padding: 1.6mm 1.5mm; }
+  .r { text-align: right; } .c { text-align: center; }
+  .ok { color: #2fb344; font-weight: 600; } .bad { color: #d63939; font-weight: 600; } .na { color: #94a3b8; }
+  .two { display: flex; gap: 6mm; } .two > div { flex: 1; }
+  .chart { width: 100%; }
+  .formula div { font-family: "DejaVu Sans Mono", monospace; font-size: 7.4pt; margin-bottom: .8mm; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; background: #f1f5f9; padding: .2mm 1mm; border-radius: 1mm; }
+  .page-break { break-before: page; }
+  ul { margin: 0; padding-left: 4mm; }
+</style></head>
+<body>
+{% with s=analysis.metrics.summary m=analysis.mapping %}
+<div class="brand">
+  <div><svg width="22" height="22" viewBox="0 0 32 32"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#066fd1"/><stop offset="1" stop-color="#7048e8"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#g)"/><path d="M7 21.5 L12.5 15.5 L17 18.5 L25 9.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9.5" r="2.2" fill="#fff"/></svg><b>OkScore</b></div>
+  <div class="meta">Инвестиционный отчёт · сформирован {{ generated_at|date:"d.m.Y H:i" }}</div>
+</div>
+
+<h1>{{ analysis.name }}</h1>
+<div class="meta">{{ analysis.workspace.name }} · {{ analysis.source }} · период {{ analysis.month_from|date:"m.Y" }} – {{ analysis.month_to|date:"m.Y" }} (данные по {{ s.data_end }})</div>
+<div class="meta">Маржа {{ analysis.gross_margin|floatformat:"-2" }}% · ставка {{ analysis.discount_rate|floatformat:"-2" }}% годовых · маркетинг {{ analysis.marketing_spend|money }}{% if analysis.instructions %} · пожелание: «{{ analysis.instructions }}»{% endif %}</div>
+
+<div class="verdict">
+  <div class="label">Вердикт</div>
+  <div class="value">{{ analysis.metrics.verdict }}</div>
+  <div>{% for c in analysis.metrics.checks %}{{ c.name }}: {% if c.passed is None %}не определено{% elif c.passed %}да{% else %}нет{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+</div>
+
+<div class="grid">
+  {% for title, value, hint, icon, color in kpis %}
+  <div class="kpi {% if forloop.first %}{{ color }}{% endif %}"><div class="t">{{ title }}</div><div class="v">{{ value }}</div><div class="h">{{ hint }}</div></div>
+  {% endfor %}
+</div>
+
+<h2>Пробные оплаты и конверсия</h2>
+<div class="two">
+  <div><b style="font-size:13pt">{{ s.trials_started }}</b> <span class="muted">начали пробный период · {{ s.trial_cash_total|money }}</span></div>
+  <div><b style="font-size:13pt">{{ s.trial_conversion|pct:1 }}</b> <span class="muted">оплатили подписку за 30 дней · из {{ s.trials_matured }} с завершённым окном</span></div>
+</div>
+
+<div class="two">
+  <div><h2>MRR и платящие клиенты</h2><img class="chart" src="{{ revenue_chart }}"></div>
+  <div><h2>Отток по месяцам</h2><img class="chart" src="{{ churn_chart }}"></div>
+</div>
+
+<div class="page-break"></div>
+<h2 style="margin-top:0">По месяцам</h2>
+<table>
+  <thead><tr><th>Месяц</th><th class="r">MRR</th><th class="r">Поступления</th><th class="r">Платящих</th><th class="r">Новых</th><th class="r">Ушло</th><th class="r">Churn</th><th class="r">ARPU</th><th class="r">Пробных</th><th class="r">Конверсия</th></tr></thead>
+  <tbody>{% for r in analysis.metrics.monthly %}<tr><td>{{ r.month }}</td><td class="r">{{ r.mrr|money }}</td><td class="r">{{ r.cash|money }}</td><td class="r">{{ r.active }}</td><td class="r">{{ r.new }}</td><td class="r">{{ r.churned }}</td><td class="r">{{ r.churn_rate|pct:1 }}</td><td class="r">{{ r.arpu|money }}</td><td class="r">{{ r.trials_started }}</td><td class="r">{{ r.trial_conversion|pct:1 }}</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>Когортное удержание</h2>
+<table>
+  <thead><tr><th>Когорта</th><th class="r">Клиентов</th>{% for k in analysis.metrics.cohorts.0.retention %}<th class="c">+{{ forloop.counter0 }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for c in analysis.metrics.cohorts %}<tr><td>{{ c.month }}</td><td class="r">{{ c.size }}</td>
+    {% for v in c.retention %}<td class="c" style="background: rgba(6,111,209,{{ v|stringformat:'.2f' }}); {% if v > 0.5 %}color:#fff{% endif %}">{{ v|pct:0 }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+
+<h2>Как AI-агент понял базу</h2>
+<p>{{ m.reasoning }}</p>
+<table>
+  <tr><td class="muted">Таблица оплат</td><td><code>{{ m.table_schema }}.{{ m.table }}</code></td></tr>
+  <tr><td class="muted">Клиент → customer_id</td><td><code>{{ m.customer_column }}</code></td></tr>
+  <tr><td class="muted">Дата → paid_at</td><td><code>{{ m.date_column }}</code></td></tr>
+  <tr><td class="muted">Период → period_days</td><td>{% if m.period %}<code>{% if m.period.payments_column %}{{ m.period.payments_column }} → {{ m.period.table }}.{% endif %}{{ m.period.column }}</code> ({{ m.period.unit }}){% else %}нет в базе, оплата считается месячной{% endif %}</td></tr>
+  <tr><td class="muted">Сумма → amount</td><td><code>{{ m.amount_column }}</code>{% if m.amount_divisor != 1 %} ÷ {{ m.amount_divisor }}{% endif %}</td></tr>
+  {% for f in m.filters %}<tr><td class="muted">Фильтр</td><td><code>{% if f.payments_column %}{{ f.payments_column }} → {{ f.table }}.{% endif %}{{ f.column }}</code> ∈ {{ f.values|join:", " }} <span class="muted">({{ f.reason }})</span></td></tr>{% endfor %}
+</table>
+
+<div class="two">
+  <div>
+    <h2>Формулы</h2>
+    <div class="formula">
+      <div>MRR = Σ сумма × 30 / длительность периода</div>
+      <div>Churn = Σ ушедших / Σ платящих на начало месяца</div>
+      <div>ARPU = Σ MRR / Σ платящих</div>
+      <div>CAC = маркетинг / новые платящие клиенты</div>
+      <div>LTV = ARPU × маржа / churn</div>
+      <div>r_мес = (1 + r_год)^(1/12) − 1 = {{ s.monthly_rate|pct:3 }}</div>
+      <div>dLTV = ARPU × маржа × (1 + r) / (r + churn)</div>
+      <div>NPV = dLTV − CAC</div>
+      <div>Окупаемость = CAC / (ARPU × маржа), мес.</div>
+    </div>
+  </div>
+  <div>
+    <h2>Ограничения</h2>
+    <ul class="muted">
+      <li>LTV предполагает постоянный отток и ARPU в будущем.</li>
+      <li>Незавершённый месяц считается на {{ s.data_end }}.</li>
+      <li>Пробные: период ≤ 7 дней; недельные подписки посчитаются пробными.</li>
+      <li>CAC зависит от введённых маркетинговых расходов.</li>
+      <li>Возвраты учитываются только через статус оплаты.</li>
+    </ul>
+  </div>
+</div>
+{% endwith %}
+</body></html>

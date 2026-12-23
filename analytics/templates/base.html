@@ -1,0 +1,103 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}OkScore{% endblock %} · OkScore</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1/dist/css/tabler.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+  <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+  <link rel="stylesheet" href="{% static 'okscore.css' %}">
+</head>
+<body>
+{% block body %}
+{% with url=request.resolver_match.url_name %}
+<div class="page">
+  <aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
+    <div class="container-fluid">
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu"><span class="navbar-toggler-icon"></span></button>
+      <a href="{% url 'analysis_list' %}" class="navbar-brand navbar-brand-autodark d-flex align-items-center">{% include "_logo.html" %}<span>OkScore</span></a>
+      <div class="collapse navbar-collapse" id="sidebar-menu">
+        <div class="dropdown w-100 mt-lg-3 px-lg-2 position-relative">
+          <button class="ws-switcher d-flex align-items-center gap-2" data-bs-toggle="dropdown" type="button">
+            <span class="ws-avatar {% if membership.workspace.personal %}personal{% endif %}">{% if membership.workspace.personal %}<i class="ti ti-user"></i>{% else %}{{ membership.workspace.initials }}{% endif %}</span>
+            <span class="flex-fill lh-sm text-truncate">
+              <span class="d-block fw-semibold text-truncate">{{ membership.workspace.name }}</span>
+              <span class="d-block small" style="color:#94a3b8">{% if membership.workspace.personal %}Личное пространство{% else %}Команда · {{ membership.get_role_display }}{% endif %}</span>
+            </span>
+            <i class="ti ti-selector" style="color:#94a3b8"></i>
+          </button>
+          <div class="dropdown-menu ws-menu">
+            <span class="dropdown-header">Пространства</span>
+            {% for m in memberships %}
+            <form method="post" action="{% url 'workspace_switch' m.workspace_id %}">{% csrf_token %}
+              <button class="dropdown-item d-flex align-items-center gap-2">
+                <span class="ws-avatar {% if m.workspace.personal %}personal{% endif %}" style="width:1.5rem;height:1.5rem;font-size:.65rem">{% if m.workspace.personal %}<i class="ti ti-user"></i>{% else %}{{ m.workspace.initials }}{% endif %}</span>
+                <span class="flex-fill">{{ m.workspace.name }}</span>
+                {% if m.workspace_id == membership.workspace_id %}<i class="ti ti-check text-primary"></i>{% endif %}
+              </button>
+            </form>
+            {% endfor %}
+            <div class="dropdown-divider"></div>
+            <a class="dropdown-item" href="{% url 'team_create' %}"><i class="ti ti-plus me-2"></i>Создать команду</a>
+          </div>
+        </div>
+        <ul class="navbar-nav pt-lg-2 px-lg-2">
+          <li class="nav-section">Аналитика</li>
+          <li class="nav-item {% if url == 'analysis_list' or url == 'analysis_detail' %}active{% endif %}">
+            <a class="nav-link" href="{% url 'analysis_list' %}"><span class="nav-link-icon"><i class="ti ti-layout-dashboard"></i></span><span class="nav-link-title">Анализы</span></a></li>
+          {% if membership.can_analyze %}
+          <li class="nav-item {% if url == 'analysis_create' %}active{% endif %}">
+            <a class="nav-link" href="{% url 'analysis_create' %}"><span class="nav-link-icon"><i class="ti ti-circle-plus"></i></span><span class="nav-link-title">Новый анализ</span></a></li>
+          {% endif %}
+          <li class="nav-section">Аккаунт</li>
+          {% if not membership.workspace.personal %}
+          <li class="nav-item {% if url == 'team' %}active{% endif %}">
+            <a class="nav-link" href="{% url 'team' %}"><span class="nav-link-icon"><i class="ti ti-users"></i></span><span class="nav-link-title">Команда</span></a></li>
+          {% endif %}
+          <li class="nav-item {% if url == 'profile' %}active{% endif %}">
+            <a class="nav-link" href="{% url 'profile' %}"><span class="nav-link-icon"><i class="ti ti-history"></i></span><span class="nav-link-title">Профиль и история</span></a></li>
+        </ul>
+        <div class="sidebar-user mt-auto px-3 py-3 d-flex align-items-center gap-2">
+          <span class="avatar avatar-sm rounded-circle bg-primary-lt">{{ user.username|first|upper }}</span>
+          <span class="flex-fill text-truncate small" style="color:#e2e8f0">{{ user.username }}</span>
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+            <button class="btn btn-icon btn-ghost-secondary btn-sm" title="Выйти"><i class="ti ti-logout"></i></button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="page-wrapper">
+    <div class="page-header d-print-none">
+      <div class="container-xl">
+        <div class="row g-3 align-items-center">
+          <div class="col">
+            <div class="page-pretitle">{% block pretitle %}{{ membership.workspace.name }}{% endblock %}</div>
+            <h2 class="page-title">{% block page_title %}{% endblock %}</h2>
+            {% block subtitle %}{% endblock %}
+          </div>
+          <div class="col-auto ms-auto">{% block actions %}{% endblock %}</div>
+        </div>
+      </div>
+    </div>
+    <div class="page-body">
+      <div class="container-xl">
+        {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible" role="alert">
+          {{ message }}<a class="btn-close" data-bs-dismiss="alert"></a></div>
+        {% endfor %}
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+    <footer class="footer footer-transparent d-print-none">
+      <div class="container-xl text-secondary small">OkScore · инвестиционная оценка подписочных сервисов · метрики считаются по формулам, без ИИ</div>
+    </footer>
+  </div>
+</div>
+{% endwith %}
+{% endblock %}
+<script src="https://cdn.jsdelivr.net/npm/@tabler/core@1/dist/js/tabler.min.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

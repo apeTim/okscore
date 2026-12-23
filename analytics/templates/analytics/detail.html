@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% load fmt %}
+{% block title %}{{ analysis.name }}{% endblock %}
+{% block pretitle %}<a href="{% url 'analysis_list' %}" class="text-reset">{{ analysis.workspace.name }}</a> · анализ №{{ analysis.pk }}{% endblock %}
+{% block page_title %}<span class="me-2">{{ analysis.name }}</span>{% if analysis.status == "done" %}{% include "analytics/_verdict.html" with verdict=analysis.metrics.verdict %}{% endif %}{% endblock %}
+{% block subtitle %}
+<div class="meta-chips">
+  <span><i class="ti ti-database"></i>{{ analysis.source }}</span>
+  <span><i class="ti ti-calendar"></i>{{ analysis.month_from|date:"m.Y" }} – {{ analysis.month_to|date:"m.Y" }}</span>
+  <span><i class="ti ti-percentage"></i>маржа {{ analysis.gross_margin|floatformat:"-2" }}% · ставка {{ analysis.discount_rate|floatformat:"-2" }}% годовых</span>
+  <span><i class="ti ti-speakerphone"></i>маркетинг {{ analysis.marketing_spend|money }}</span>
+  <span><i class="ti ti-user"></i>{{ analysis.created_by.username|default:"автор удалён" }} · {{ analysis.created_at|date:"d.m.Y H:i" }}</span>
+</div>
+{% if analysis.instructions %}<div class="meta-chips"><span><i class="ti ti-message-2"></i>Пожелание: «{{ analysis.instructions }}»</span></div>{% endif %}
+{% endblock %}
+{% block actions %}
+<div class="btn-list">
+  {% if analysis.status == "done" %}<a href="{% url 'analysis_pdf' analysis.pk %}" class="btn btn-primary"><i class="ti ti-file-type-pdf me-2"></i>Скачать PDF</a>{% endif %}
+  {% if can_delete %}
+  <form method="post" action="{% url 'analysis_delete' analysis.pk %}" onsubmit="return confirm('Удалить анализ?')">{% csrf_token %}
+    <button class="btn btn-ghost-danger" title="Удалить"><i class="ti ti-trash me-1"></i>Удалить</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+{% block content %}
+{% with s=analysis.metrics.summary m=analysis.mapping %}
+{% if analysis.status == "failed" %}
+  <div class="alert alert-danger"><b>Анализ не выполнен.</b> {{ analysis.error }}</div>
+{% else %}
+
+<div class="row row-cards mb-3">
+  {% for title, value, hint, icon, color in kpis %}
+  <div class="col-sm-6 col-lg-3"><div class="card card-sm kpi h-100"><div class="card-body d-flex align-items-center gap-3">
+    <span class="kpi-icon bg-{{ color }}-lt"><i class="ti ti-{{ icon }}"></i></span>
+    <div class="min-w-0"><div class="subheader">{{ title }}</div><div class="h2 mb-0 text-nowrap">{{ value }}</div><div class="kpi-hint">{{ hint }}</div></div>
+  </div></div></div>
+  {% endfor %}
+</div>
+
+<div class="row row-cards mb-3">
+  <div class="col-lg-5"><div class="card h-100">
+    <div class="card-header"><h3 class="card-title">Пробные оплаты и конверсия</h3></div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-6"><div class="subheader">Пробные оплаты</div><div class="h1 mb-0">{{ s.trials_started }}</div>
+          <div class="kpi-hint">начали пробный период · {{ s.trial_cash_total|money }}</div></div>
+        <div class="col-6"><div class="subheader">Конверсия в подписку</div><div class="h1 mb-0">{{ s.trial_conversion|pct:1 }}</div>
+          <div class="kpi-hint">за 30 дней · из {{ s.trials_matured }} с завершённым окном</div></div>
+      </div>
+      <div class="progress progress-sm mt-3"><div class="progress-bar bg-primary" style="width: {% widthratio s.trial_conversion 1 100 %}%"></div></div>
+      <div class="text-secondary small mt-3">Пробная оплата: период не длиннее 7 дней. Пробники не считаются платящими клиентами и не входят в MRR, ARPU и отток.</div>
+    </div>
+  </div></div>
+  <div class="col-lg-7"><div class="card h-100">
+    <div class="card-header"><h3 class="card-title">Критерии привлекательности</h3></div>
+    <div class="list-group list-group-flush">
+      {% for c in analysis.metrics.checks %}
+      <div class="list-group-item d-flex justify-content-between align-items-center">
+        <span>{% if c.passed is None %}<i class="ti ti-circle-dashed text-secondary me-2"></i>{% elif c.passed %}<i class="ti ti-circle-check text-green me-2"></i>{% else %}<i class="ti ti-circle-x text-red me-2"></i>{% endif %}{{ c.name }}</span>
+        {% if c.passed is None %}<span class="badge bg-secondary-lt">не определено</span>
+        {% elif c.passed %}<span class="badge bg-green-lt">выполнено</span>
+        {% else %}<span class="badge bg-red-lt">не выполнено</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div></div>
+</div>
+
+<div class="row row-cards mb-3">
+  <div class="col-lg-7"><div class="card"><div class="card-header"><h3 class="card-title">MRR и платящие клиенты на конец месяца</h3></div>
+    <div class="card-body"><canvas id="revenue-chart" height="140"></canvas></div></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header"><h3 class="card-title">Отток по месяцам, %</h3></div>
+    <div class="card-body"><canvas id="churn-chart" height="190"></canvas></div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">По месяцам</h3></div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>Месяц</th><th class="text-end">MRR</th><th class="text-end">Поступления</th><th class="text-end">Платящих</th>
+        <th class="text-end">Новых</th><th class="text-end">Ушло</th><th class="text-end">Churn</th><th class="text-end">ARPU</th>
+        <th class="text-end">Пробных</th><th class="text-end">Конверсия</th></tr></thead>
+      <tbody>
+      {% for r in analysis.metrics.monthly %}
+        <tr><td>{{ r.month }}</td><td class="text-end">{{ r.mrr|money }}</td><td class="text-end">{{ r.cash|money }}</td>
+          <td class="text-end">{{ r.active }}</td><td class="text-end">{{ r.new }}</td><td class="text-end">{{ r.churned }}</td>
+          <td class="text-end">{{ r.churn_rate|pct:1 }}</td><td class="text-end">{{ r.arpu|money }}</td>
+          <td class="text-end">{{ r.trials_started }}</td><td class="text-end">{{ r.trial_conversion|pct:1 }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">Когортное удержание: доля платящих клиентов когорты, активных через k месяцев</h3></div>
+  <div class="table-responsive">
+    <table class="table table-sm card-table cohort">
+      <thead><tr><th class="text-start">Когорта</th><th>Клиентов</th>
+        {% for k in analysis.metrics.cohorts.0.retention %}<th>+{{ forloop.counter0 }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for c in analysis.metrics.cohorts %}
+        <tr><td class="text-start">{{ c.month }}</td><td>{{ c.size }}</td>
+          {% for v in c.retention %}<td style="background: rgba(32,107,196,{{ v|stringformat:'.2f' }}); {% if v > 0.5 %}color:#fff{% endif %}">{{ v|pct:0 }}</td>{% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if m %}
+<div class="row row-cards mb-3">
+  <div class="col-lg-6"><div class="card h-100">
+    <div class="card-header"><h3 class="card-title"><i class="ti ti-robot me-2 text-purple"></i>Как AI-агент понял базу</h3></div>
+    <div class="card-body">
+      <p>{{ m.reasoning }}</p>
+      <table class="table table-sm mb-0">
+        <tr><td class="text-secondary">Таблица оплат</td><td><code>{{ m.table_schema }}.{{ m.table }}</code></td></tr>
+        <tr><td class="text-secondary">Клиент → customer_id</td><td><code>{{ m.customer_column }}</code></td></tr>
+        <tr><td class="text-secondary">Дата → paid_at</td><td><code>{{ m.date_column }}</code></td></tr>
+        <tr><td class="text-secondary">Период → period_days</td><td>{% if m.period %}<code>{% if m.period.payments_column %}{{ m.period.payments_column }} → {{ m.period.table }}.{% endif %}{{ m.period.column }}</code> ({{ m.period.unit }}){% else %}нет в базе — оплата считается месячной{% endif %}</td></tr>
+        <tr><td class="text-secondary">Сумма → amount</td><td><code>{{ m.amount_column }}</code>{% if m.amount_divisor != 1 %} ÷ {{ m.amount_divisor }}{% endif %}</td></tr>
+      </table>
+      <h4 class="mt-3 mb-2">Фильтры</h4>
+      {% for f in m.filters %}
+        <div class="mb-1"><code>{% if f.payments_column %}{{ f.payments_column }} → {{ f.table }}.{% endif %}{{ f.column }}</code>
+          ∈ {{ f.values|join:", " }} <span class="text-secondary">— {{ f.reason }}</span></div>
+      {% empty %}<div class="text-secondary">Без фильтров: все строки таблицы</div>{% endfor %}
+    </div>
+  </div></div>
+  {% if payments_sample %}
+  <div class="col-lg-6"><div class="card h-100">
+    <div class="card-header"><h3 class="card-title"><i class="ti ti-table me-2 text-cyan"></i>Единый формат (первые 10 строк)</h3></div>
+    <div class="table-responsive">
+      <table class="table table-sm card-table table-compact">
+        <thead><tr><th>customer_id</th><th>paid_at</th><th class="text-end">amount</th><th class="text-end">period_days</th></tr></thead>
+        <tbody>{% for p in payments_sample %}<tr><td class="font-monospace text-truncate" style="max-width:16rem">{{ p.customer_id }}</td><td>{{ p.paid_at|date:"Y-m-d" }}</td><td class="text-end">{{ p.amount }}</td><td class="text-end">{{ p.period_days }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div></div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if analysis.status == "done" %}
+<div class="row row-cards">
+  <div class="col-lg-7"><div class="card">
+    <div class="card-header"><h3 class="card-title">Формулы</h3></div>
+    <div class="card-body formula">
+      <div>Пробная оплата: оплаченный период ≤ 7 дней. Остальные — подписочные</div>
+      <div>Платящий клиент на конец месяца: подписка оплачена на эту дату (+3 дня на повторное списание)</div>
+      <div>MRR = Σ сумма × 30 / длительность периода (по активным подпискам на конец месяца)</div>
+      <div>Churn = Σ ушедших / Σ платящих на конец предыдущего месяца (за все месяцы периода)</div>
+      <div>ARPU = Σ MRR / Σ платящих по месяцам</div>
+      <div>Конверсия = оплатили подписку ≤ 30 дней после пробной / пробники с завершённым окном</div>
+      <div>CAC = маркетинг за период / новые платящие клиенты за период</div>
+      <div>LTV = ARPU × маржа / churn</div>
+      <div>r<sub>мес</sub> = (1 + r<sub>год</sub>)<sup>1/12</sup> − 1 = {{ s.monthly_rate|pct:3 }}</div>
+      <div>Дисконтированный LTV = Σ<sub>t≥0</sub> ARPU × маржа × (1 − churn)<sup>t</sup> / (1 + r<sub>мес</sub>)<sup>t</sup> = ARPU × маржа × (1 + r<sub>мес</sub>) / (r<sub>мес</sub> + churn)</div>
+      <div>NPV клиента = дисконтированный LTV − CAC</div>
+      <div>Окупаемость CAC = CAC / (ARPU × маржа), мес.</div>
+    </div>
+  </div></div>
+  <div class="col-lg-5"><div class="card">
+    <div class="card-header"><h3 class="card-title">Ограничения</h3></div>
+    <div class="card-body">
+      <ul class="mb-0">
+        <li>LTV предполагает постоянный отток и ARPU в будущем.</li>
+        <li>Незавершённый месяц считается на дату последней оплаты ({{ s.data_end }}); продления после неё не видны.</li>
+        <li>Пробные определяются по длительности ≤ 7 дней: недельные подписки посчитаются пробными.</li>
+        <li>CAC зависит от введённых маркетинговых расходов, в базе их обычно нет.</li>
+        <li>Все оплаты должны быть в одной таблице и в одной валюте; возвраты учитываются только через статус.</li>
+      </ul>
+    </div>
+  </div></div>
+</div>
+{% endif %}
+{% endwith %}
+{% endblock %}
+
+{% block scripts %}
+{% if chart %}
+{{ chart|json_script:"chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.color = "#667382";
+  const d = JSON.parse(document.getElementById("chart-data").textContent);
+  new Chart(document.getElementById("revenue-chart"), {
+    data: {
+      labels: d.months,
+      datasets: [
+        {type: "bar", label: "MRR, ₽", data: d.mrr, backgroundColor: "rgba(6,111,209,.85)", borderRadius: 6, yAxisID: "y"},
+        {type: "line", label: "Платящих клиентов", data: d.active, borderColor: "#2fb344", backgroundColor: "#2fb344", borderWidth: 2.5, yAxisID: "y1", tension: .3},
+      ],
+    },
+    options: {scales: {y: {position: "left"}, y1: {position: "right", grid: {drawOnChartArea: false}}}},
+  });
+  new Chart(document.getElementById("churn-chart"), {
+    type: "line",
+    data: {labels: d.months, datasets: [{label: "Churn, %", data: d.churn, borderColor: "#d63939", tension: .3}]},
+    options: {plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true}}},
+  });
+</script>
+{% endif %}
+{% endblock %}

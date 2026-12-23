@@ -1,0 +1,13 @@
+{% extends "auth_base.html" %}
+{% block title %}Регистрация{% endblock %}
+{% block content %}
+<div class="d-lg-none d-flex align-items-center gap-2 mb-4">{% include "_logo.html" %}<span class="fs-2 fw-bold">OkScore</span></div>
+<h2 class="h1 mb-1">Создайте аккаунт</h2>
+<p class="text-secondary mb-4">Личное пространство появится сразу, команду можно создать позже.</p>
+<form method="post">{% csrf_token %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {% include "_form_fields.html" %}
+  <button class="btn btn-primary btn-lg w-100">Создать аккаунт</button>
+</form>
+<div class="text-secondary mt-4">Уже есть аккаунт? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Войти</a></div>
+{% endblock %}

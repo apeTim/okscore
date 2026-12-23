@@ -1,0 +1,23 @@
+{% load fmt %}
+<div class="table-responsive">
+  <table class="table table-vcenter card-table table-hover">
+    <thead><tr><th>Анализ</th>{% if show_workspace %}<th>Пространство</th>{% endif %}<th>Период</th>
+      <th class="text-end">MRR</th><th class="text-end">NPV клиента</th><th>Вывод</th>{% if not show_workspace %}<th>Автор</th>{% endif %}<th>Создан</th></tr></thead>
+    <tbody>
+    {% for a in analyses %}
+      <tr>
+        <td><a href="{{ a.get_absolute_url }}" class="fw-semibold text-reset">{{ a.name }}</a>
+          <div class="small text-secondary text-truncate" style="max-width:22rem"><i class="ti ti-database me-1"></i>{{ a.source }}{% if a.instructions %} · «{{ a.instructions }}»{% endif %}</div></td>
+        {% if show_workspace %}<td><span class="badge {% if a.workspace.personal %}bg-secondary-lt{% else %}bg-indigo-lt{% endif %}">{{ a.workspace.name }}</span></td>{% endif %}
+        <td class="text-nowrap">{{ a.month_from|date:"m.Y" }} – {{ a.month_to|date:"m.Y" }}</td>
+        <td class="text-end text-nowrap">{% if a.status == "done" %}{{ a.metrics.summary.mrr_last|money }}{% else %}—{% endif %}</td>
+        <td class="text-end text-nowrap">{% if a.status == "done" %}{{ a.metrics.summary.npv|money }}{% else %}—{% endif %}</td>
+        <td>{% if a.status == "done" %}{% include "analytics/_verdict.html" with verdict=a.metrics.verdict %}
+            {% else %}<span class="badge bg-red-lt"><i class="ti ti-bug me-1"></i>Ошибка</span>{% endif %}</td>
+        {% if not show_workspace %}<td class="text-nowrap"><span class="avatar avatar-xs rounded-circle bg-primary-lt me-1">{{ a.created_by.username|first|upper|default:"?" }}</span>{{ a.created_by.username|default:"удалён" }}</td>{% endif %}
+        <td class="text-secondary text-nowrap small">{{ a.created_at|date:"d.m.Y" }}<div>{{ a.created_at|date:"H:i" }}</div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

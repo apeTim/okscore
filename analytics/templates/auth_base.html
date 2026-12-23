@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="page page-center">
+  <div class="row g-0 flex-fill">
+    <div class="col-lg-6 d-none d-lg-flex auth-hero align-items-center">
+      <div class="px-5 mx-auto" style="max-width:34rem; position:relative; z-index:1">
+        <div class="d-flex align-items-center gap-2 mb-5">
+          <svg width="36" height="36" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="rgba(255,255,255,.18)"/><path d="M7 21.5 L12.5 15.5 L17 18.5 L25 9.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9.5" r="2.2" fill="#fff"/></svg>
+          <span class="fs-2 fw-bold">OkScore</span>
+        </div>
+        <h1 class="display-6 fw-bold mb-3" style="letter-spacing:-.02em">Стоит ли вкладываться в&nbsp;подписочный сервис?</h1>
+        <p class="fs-3 mb-5" style="opacity:.85">Подключите базу — AI-агент разберётся в таблицах, а метрики посчитаются по проверяемым формулам.</p>
+        <div class="d-flex flex-column gap-3">
+          <div class="feature d-flex align-items-center gap-3"><i class="ti ti-database-search"></i><span>Только чтение, пароль от базы не сохраняется</span></div>
+          <div class="feature d-flex align-items-center gap-3"><i class="ti ti-math-function"></i><span>MRR, отток, LTV, CAC и NPV — по формулам, без ИИ</span></div>
+          <div class="feature d-flex align-items-center gap-3"><i class="ti ti-users-group"></i><span>Команды, роли и PDF-отчёты для инвестора</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6 d-flex align-items-center justify-content-center py-5 px-4">
+      <div class="auth-form">{% block content %}{% endblock %}</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Новая команда{% endblock %}
+{% block pretitle %}Команды{% endblock %}
+{% block page_title %}Новая команда{% endblock %}
+{% block content %}
+<div class="row"><div class="col-lg-6">
+  <div class="card"><div class="card-body p-4">
+    <div class="d-flex gap-3 mb-4">
+      <span class="empty-icon-lg flex-none" style="width:3rem;height:3rem;font-size:1.5rem;border-radius:12px"><i class="ti ti-users-group"></i></span>
+      <div class="text-secondary">У команды общие анализы. Вы станете её админом и сможете пригласить коллег по ссылке с ролью.</div>
+    </div>
+    <form method="post">{% csrf_token %}
+      {% include "_form_fields.html" %}
+      <button class="btn btn-primary"><i class="ti ti-check me-2"></i>Создать команду</button>
+    </form>
+  </div></div>
+</div></div>
+{% endblock %}

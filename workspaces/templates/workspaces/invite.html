@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Приглашение{% endblock %}
+{% block pretitle %}Приглашение{% endblock %}
+{% block page_title %}Команда «{{ invitation.workspace.name }}»{% endblock %}
+{% block content %}
+<div class="row"><div class="col-lg-6">
+  <div class="card"><div class="card-body p-4 text-center">
+    <span class="empty-icon-lg mb-3">{{ invitation.workspace.initials }}</span>
+    {% if member %}
+      <h3>Вы уже в команде «{{ invitation.workspace.name }}»</h3>
+      <p class="text-secondary">Ваша роль: {{ member.get_role_display }}.</p>
+      <form method="post" action="{% url 'workspace_switch' invitation.workspace_id %}">{% csrf_token %}<button class="btn btn-primary">Открыть команду</button></form>
+    {% elif invitation.is_active %}
+      <h3>Вас приглашают в команду «{{ invitation.workspace.name }}»</h3>
+      <p class="text-secondary">Роль: <b>{{ invitation.get_role_display }}</b>{% if invitation.created_by %} · пригласил {{ invitation.created_by.username }}{% endif %}</p>
+      <form method="post">{% csrf_token %}<button class="btn btn-primary btn-lg"><i class="ti ti-check me-2"></i>Присоединиться</button></form>
+    {% else %}
+      <h3>Ссылка больше не действует</h3>
+      <p class="text-secondary mb-0">Её уже использовали или истёк срок. Попросите админа команды прислать новую.</p>
+    {% endif %}
+  </div></div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Профиль{% endblock %}
+{% block pretitle %}Аккаунт{% endblock %}
+{% block page_title %}Профиль и история{% endblock %}
+{% block content %}
+<div class="row row-cards">
+  <div class="col-lg-4">
+    <div class="card h-100"><div class="card-body text-center py-4">
+      <span class="avatar avatar-xl rounded-circle bg-primary-lt mb-3">{{ user.username|first|upper }}</span>
+      <h3 class="mb-0">{{ user.username }}</h3>
+      <div class="text-secondary">с нами с {{ user.date_joined|date:"d.m.Y" }}</div>
+    </div>
+    <div class="d-flex border-top">
+      <div class="flex-fill text-center py-3 border-end"><div class="h2 mb-0">{{ history|length }}</div><div class="text-secondary small">анализов запущено</div></div>
+      <div class="flex-fill text-center py-3"><div class="h2 mb-0">{{ memberships|length }}</div><div class="text-secondary small">пространств</div></div>
+    </div></div>
+  </div>
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header"><h3 class="card-title">Пространства</h3>
+        <div class="card-actions"><a href="{% url 'team_create' %}" class="btn btn-sm"><i class="ti ti-plus me-1"></i>Команда</a></div></div>
+      <div class="list-group list-group-flush">
+        {% for m in memberships %}
+        <div class="list-group-item d-flex align-items-center gap-3">
+          <span class="ws-avatar {% if m.workspace.personal %}personal{% endif %}">{% if m.workspace.personal %}<i class="ti ti-user"></i>{% else %}{{ m.workspace.initials }}{% endif %}</span>
+          <div class="flex-fill"><div class="fw-semibold">{{ m.workspace.name }}</div>
+            <div class="text-secondary small">{% if m.workspace.personal %}личное{% else %}команда · {{ m.get_role_display }}{% endif %}</div></div>
+          <form method="post" action="{% url 'workspace_switch' m.workspace_id %}">{% csrf_token %}
+            <button class="btn btn-sm {% if m.workspace_id == membership.workspace_id %}btn-primary disabled{% endif %}">{% if m.workspace_id == membership.workspace_id %}Текущее{% else %}Открыть{% endif %}</button></form>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">История ваших анализов</h3>
+        <div class="card-actions text-secondary small">во всех пространствах, где вы состоите</div></div>
+      {% if history %}
+        {% include "analytics/_history_table.html" with analyses=history show_workspace=True %}
+      {% else %}
+        <div class="empty"><p class="empty-title">Вы ещё не запускали анализы</p>
+          <div class="empty-action"><a href="{% url 'analysis_create' %}" class="btn btn-primary"><i class="ti ti-plus me-2"></i>Новый анализ</a></div></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

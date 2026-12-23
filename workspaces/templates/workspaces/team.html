@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Команда{% endblock %}
+{% block pretitle %}Команда{% endblock %}
+{% block page_title %}{{ membership.workspace.name }}{% endblock %}
+{% block subtitle %}<div class="meta-chips"><span><i class="ti ti-users"></i>{{ members|length }} участн.</span><span><i class="ti ti-shield"></i>ваша роль: {{ membership.get_role_display }}</span></div>{% endblock %}
+{% block actions %}
+<form method="post" action="{% url 'team_leave' %}" onsubmit="return confirm('Выйти из команды?')">{% csrf_token %}
+  <button class="btn btn-ghost-danger"><i class="ti ti-door-exit me-1"></i>Выйти из команды</button></form>
+{% endblock %}
+{% block content %}
+<div class="row row-cards">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Участники</h3></div>
+      <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+          <thead><tr><th>Пользователь</th><th>Роль</th><th>В команде с</th>{% if membership.is_admin %}<th></th>{% endif %}</tr></thead>
+          <tbody>
+          {% for m in members %}
+            <tr>
+              <td><div class="d-flex align-items-center gap-2"><span class="avatar avatar-sm rounded-circle bg-primary-lt">{{ m.user.username|first|upper }}</span>
+                <span class="fw-semibold">{{ m.user.username }}</span>{% if m.user == user %}<span class="badge bg-secondary-lt">вы</span>{% endif %}</div></td>
+              <td>
+                {% if membership.is_admin %}
+                <form method="post" action="{% url 'member_role' m.pk %}">{% csrf_token %}
+                  <select name="role" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+                    {% for value, label, hint in roles %}<option value="{{ value }}" {% if m.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                  </select></form>
+                {% else %}<span class="badge {% if m.role == 'admin' %}bg-indigo-lt{% elif m.role == 'analyst' %}bg-blue-lt{% else %}bg-secondary-lt{% endif %}">{{ m.get_role_display }}</span>{% endif %}
+              </td>
+              <td class="text-secondary">{{ m.joined_at|date:"d.m.Y" }}</td>
+              {% if membership.is_admin %}<td class="text-end">{% if m.user != user %}
+                <form method="post" action="{% url 'member_remove' m.pk %}" onsubmit="return confirm('Удалить {{ m.user.username }} из команды?')">{% csrf_token %}
+                  <button class="btn btn-sm btn-ghost-danger" title="Удалить из команды"><i class="ti ti-user-minus"></i></button></form>{% endif %}</td>{% endif %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if membership.is_admin %}
+    <div class="card mt-3">
+      <div class="card-header"><h3 class="card-title">Приглашения</h3></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'invite_create' %}" class="row g-2 align-items-end">{% csrf_token %}
+          <div class="col-sm"><label class="form-label">Роль нового участника</label>
+            <select name="role" class="form-select">{% for value, label, hint in roles %}<option value="{{ value }}" {% if value == 'analyst' %}selected{% endif %}>{{ label }} — {{ hint|lower }}</option>{% endfor %}</select></div>
+          <div class="col-sm-auto"><button class="btn btn-primary"><i class="ti ti-link-plus me-2"></i>Создать ссылку</button></div>
+        </form>
+        <div class="text-secondary small mt-2">Ссылка одноразовая и действует 7 дней. Отправьте её коллеге любым мессенджером.</div>
+      </div>
+      {% if invitations %}
+      <div class="list-group list-group-flush">
+        {% for inv in invitations %}
+        <div class="list-group-item">
+          <div class="row g-2 align-items-center">
+            <div class="col-auto"><span class="badge bg-blue-lt">{{ inv.get_role_display }}</span></div>
+            <div class="col"><input class="form-control form-control-sm font-monospace" readonly value="{{ request.scheme }}://{{ request.get_host }}{{ inv.get_absolute_url }}" id="inv-{{ inv.pk }}"></div>
+            <div class="col-auto text-secondary small">до {{ inv.expires_at|date:"d.m H:i" }}</div>
+            <div class="col-auto btn-list">
+              <button type="button" class="btn btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('inv-{{ inv.pk }}').value); this.innerHTML='<i class=\'ti ti-check me-1\'></i>Скопировано'"><i class="ti ti-copy me-1"></i>Копировать</button>
+              <form method="post" action="{% url 'invite_revoke' inv.pk %}">{% csrf_token %}<button class="btn btn-sm btn-ghost-danger" title="Отозвать"><i class="ti ti-x"></i></button></form>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Роли</h3></div>
+      <div class="list-group list-group-flush">
+        {% for value, label, hint in roles %}
+        <div class="list-group-item"><div class="fw-semibold">{{ label }}</div><div class="text-secondary small">{{ hint }}</div></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
